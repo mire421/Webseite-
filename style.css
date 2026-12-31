@@ -69,3 +69,4 @@ dialog div{display:grid;gap:10px}dialog .haupt{order:-1}dialog .zweit{margin:0}
 .scan:focus-within{outline:3px solid #1463d8;outline-offset:2px}.scan:has(:disabled){opacity:.55}
 #scan-text{font-weight:600}#scan-text:empty{display:none}
 #linien .chips{gap:6px}#linien button{min-width:52px;padding:0 10px}
+button:disabled{opacity:.45}

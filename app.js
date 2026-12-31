@@ -1,5 +1,5 @@
 {
-const VERSION = 7;
+const VERSION = 8;
 const alle = s => [...document.querySelectorAll(s)];
 const esc = s => String(s).replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
 const lies = (sp, k, d) => { try { return JSON.parse(sp.getItem(k)) ?? d; } catch { return d; } };
@@ -204,12 +204,24 @@ const testbeleg = r => {
 /* ---------- Drucken über das Teilen-Menü ---------- */
 const status = s => { $('status').textContent = s; };
 // Alles vor navigator.share läuft ohne Warten: Safari erlaubt Teilen nur direkt nach dem Tippen.
+// Ergebnis: true = vollständig, 'teil' = nach mindestens einem Teil abgebrochen, false = nichts übergeben
 async function drucken(bau, name) {
-  let datei;
+  let dateien;
   try {
-    const c = render(bau), pdf = $('format').value === 'pdf';
-    datei = new File([pdf ? pdfBytes(c) : pngBytes(c)], `${name}.${pdf ? 'pdf' : 'png'}`, { type: pdf ? 'application/pdf' : 'image/png' });
+    const pdf = $('format').value === 'pdf', t = teilen(render(bau));
+    dateien = t.map((c, i) => new File([pdf ? pdfBytes(c) : pngBytes(c)], `${name}${t.length > 1 ? `-teil${i + 1}` : ''}.${pdf ? 'pdf' : 'png'}`, { type: pdf ? 'application/pdf' : 'image/png' }));
   } catch { status('Der Beleg lässt sich nicht erzeugen.'); return false; }
+  const n = dateien.length;
+  for (let i = 0; i < n;) {
+    if (i && !await fragen(`Teil ${i + 1} von ${n}`, `Warte, bis der Drucker steht, und reiß noch nicht ab.`, `Teil ${i + 1} drucken`, 3)) {
+      status(`Unvollständig: Nur ${i} von ${n} Teilen gedruckt. Bitte noch einmal ganz drucken.`); return 'teil';
+    }
+    if (await uebergeben(dateien[i])) i++;
+    else if (!i) return false;
+  }
+  return true;
+}
+async function uebergeben(datei) {
   if (navigator.canShare?.({ files: [datei] })) {
     try { await navigator.share({ files: [datei] }); status(''); return true; }
     catch (f) { status(f.name === 'AbortError' ? 'Druck abgebrochen.' : 'Übergabe hat nicht geklappt: ' + f.message); return false; }
@@ -219,12 +231,16 @@ async function drucken(bau, name) {
   status('Dieser Browser kann nicht teilen. Der Beleg wurde als Datei gespeichert.');
   return true;
 }
-function fragen(titel, text, ja) {
+function fragen(titel, text, ja, warten = 0) {
   $('fr-titel').textContent = titel; $('fr-text').textContent = text; $('fr-ja').textContent = ja;
+  $('fr-ja').disabled = warten > 0;
+  clearTimeout(fragen.uhr);
+  if (warten) fragen.uhr = setTimeout(() => { $('fr-ja').disabled = false; }, warten * 1000);
   $('frage').showModal();
   return new Promise(ok => {
     const ende = w => { $('frage').onclose = null; if ($('frage').open) $('frage').close(); ok(w); };
-    $('fr-ja').onclick = () => ende(true); $('fr-nein').onclick = () => ende(false); $('frage').onclose = () => ok(false);
+    $('fr-ja').onclick = () => ende(true); $('fr-nein').onclick = () => ende(false); // Ein verspätetes Schließen des vorigen Fensters darf dieses nicht beantworten
+    $('frage').onclose = () => { if (!$('frage').open) ok(false); };
   });
 }
 
@@ -396,7 +412,7 @@ $('weiter').onclick = async () => {
   archiv[D.druck.id] = JSON.parse(JSON.stringify(D));
   zuletztMerken(); sichern(); zeigen(); scrollTo(0, 0);
 };
-$('firma').onclick = async () => { const d = D; if (await drucken(pruefbeleg(d, { firma: true }), `beleg-${d.druck.id}-unternehmen`)) { d.firma = true; if (D === d) sichern(); } };
+$('firma').onclick = async () => { const d = D; if (await drucken(pruefbeleg(d, { firma: true }), `beleg-${d.druck.id}-unternehmen`) === true) { d.firma = true; if (D === d) sichern(); } };
 $('nochmal').onclick = () => drucken(pruefbeleg(D, { zweit: true }), `beleg-${D.druck.id}-zweitschrift`);
 $('korrigieren').onclick = async () => {
   if (!await stornieren(D.druck.id)) return;

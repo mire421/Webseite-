@@ -2,9 +2,11 @@
 const W = 576; // druckbare Breite in Punkten: 72 mm bei 203 dpi
 const $ = id => document.getElementById(id);
 
-// Ab etwa 3040 Zeilen druckte der SPP-R310 das Ende des Bildes mitten in den Beleg und überschrieb
-// dort Text. Längere Belege werden deshalb schrittweise enger gesetzt, mit Abstand zur Grenze.
-const MAX_ZEILEN = 2850;
+// Fehldrucke auf dem SPP-R310 waren immer um rund 900 Zeilen versetzt, das sind 64 KB (72 Byte je Zeile).
+// Vermutlich läuft sein Empfangsspeicher über, weil das iPhone schneller sendet, als er druckt.
+// Deshalb geht der Beleg in Teilen hinaus, die einzeln ganz in den Speicher passen.
+const TEIL = 860;
+const MAX_ZEILEN = 2400; // drei Teile mit Spielraum für gute Trennstellen; längere Belege werden enger gesetzt
 
 /* ---------- Druckbild ---------- */
 function render(build) {
@@ -84,7 +86,7 @@ function render(build) {
         const q = qrcode(0, 'M');
         q.addData(unescape(encodeURIComponent(s)), 'Byte'); // UTF-8, damit Umlaute stimmen
         q.make();
-        const n = q.getModuleCount(), m = Math.max(3, Math.min(8, Math.floor(260 / n))), left = Math.floor((W - n * m) / 2);
+        const n = q.getModuleCount(), m = Math.max(3, Math.min(8, Math.floor((k < 1 ? 200 : 260) / n))), left = Math.floor((W - n * m) / 2);
         y += m * 4;
         if (draw) for (let i = 0; i < n; i++) for (let j = 0; j < n; j++) if (q.isDark(i, j)) x.fillRect(left + j * m, y + i * m, m, m);
         y += n * m + m * 4;
@@ -103,6 +105,30 @@ function render(build) {
   for (let i = 0; i < a.length; i += 4) a[i] = a[i + 1] = a[i + 2] = a[i] * .3 + a[i + 1] * .59 + a[i + 2] * .11 < 150 ? 0 : 255;
   x.putImageData(d, 0, 0);
   return c;
+}
+
+// Druckbild an den größten Lücken zwischen Textzeilen teilen
+function teilen(c) {
+  const h = c.height, n = Math.ceil(h / TEIL);
+  if (n < 2) return [c];
+  const a = c.getContext('2d').getImageData(0, 0, W, h).data, leer = y => { for (let i = y * W * 4, e = i + W * 4; i < e; i += 4) if (!a[i]) return false; return true; };
+  const teile = [];
+  for (let i = 0, von = 0; von < h; i++) {
+    let bis = h;
+    if (h - von > TEIL) {
+      const ab = Math.max(von + 200, h - Math.max(1, n - i - 1) * TEIL), ende = von + TEIL;
+      let lang = 0, lauf = 0; bis = ende;
+      for (let y = Math.min(ab, ende - 60); y <= ende; y++) {
+        if (y < ende && leer(y)) { lauf++; continue; }
+        if (lauf && lauf >= lang) { lang = lauf; bis = y - Math.ceil(lauf / 2); }
+        lauf = 0;
+      }
+    }
+    const t = document.createElement('canvas'); t.width = W; t.height = bis - von;
+    t.getContext('2d', { willReadFrequently: true }).drawImage(c, 0, -von);
+    teile.push(t); von = bis;
+  }
+  return teile;
 }
 
 // Graustufen in Punktraster umwandeln (Floyd-Steinberg)

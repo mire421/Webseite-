@@ -1,5 +1,5 @@
 {
-const VERSION = 8;
+const VERSION = 9;
 const alle = s => [...document.querySelectorAll(s)];
 const esc = s => String(s).replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
 const lies = (sp, k, d) => { try { return JSON.parse(sp.getItem(k)) ?? d; } catch { return d; } };
@@ -88,75 +88,54 @@ const TEST = r => r.text('TEST – NICHT GÜLTIG', { bold: true, align: 'center'
 
 const pruefbeleg = (d, { firma = false, zweit = false } = {}) => r => {
   const zeit = d.druck ? new Date(d.druck.zeit) : new Date(), id = d.druck?.id || naechste(zeit), test = d.druck ? d.druck.test : imTest(), g = geld(d), offen = g.rest > 0;
-  const absatz = (t, o = {}) => { if (t) { r.text(t, { size: 25, ...o }); r.gap(16); } };
+  const absatz = (t, o = {}) => { if (t) { r.text(t, { size: 25, ...o }); r.gap(12); } };
   kopf(r);
-  r.absatz();
+  r.gap(10);
   r.text(offen ? 'Zahlungsaufforderung' : 'Quittung', { size: 38, bold: true, align: 'center' });
-  r.text('zur Fahrausweisprüfung', { align: 'center' });
-  if (test) TEST(r);
-  r.gap(12);
-  r.text('Beleg-Nr.', { align: 'center' });
+  r.text('zur Fahrausweisprüfung, Beleg-Nr.', { align: 'center' });
   r.text(id, { size: 44, bold: true, align: 'center' });
-  r.text('Bitte bei Zahlungen und Rückfragen angeben', { size: 23, align: 'center' });
-  r.qr(`${id} | ${datum(zeit)} ${uhr(zeit)} | ${eur(g.rest)}`); // bewusst ohne Personendaten
+  if (test) TEST(r);
   r.text((firma ? 'Ausfertigung für das Unternehmen' : 'Ausfertigung für den Fahrgast') + (zweit ? ', Zweitschrift' : ''), { size: 23, align: 'center' });
   r.absatz();
-  r.feld('Prüfer-Nr.', e('pruefer'));
-  r.feld('Ausweisart', d.ausweis);
-  r.feld('Name', d.nachname, { bold: true });
-  r.feld('Vorname', d.vorname, { bold: true });
+  r.feld('Name, Vorname', `${d.nachname}, ${d.vorname}`, { bold: true });
   r.feld('Geburtsdatum', d.geburt);
-  r.feld('Straße, Hausnr.', d.strasse);
-  r.feld('PLZ, Wohnort', [d.plz, d.ort].filter(Boolean).join(' '));
-  r.absatz();
-  r.feld('Datum', datum(zeit));
-  r.feld('Uhrzeit', uhr(zeit));
-  r.feld('Linie', d.linie);
-  r.feld('Richtung', d.richtung);
+  r.feld('Anschrift', [d.strasse, [d.plz, d.ort].filter(Boolean).join(' ')].filter(Boolean).join(', '));
+  r.feld('Ausweisart', d.ausweis);
+  r.gap(12);
+  r.feld('Datum, Uhrzeit', `${datum(zeit)}, ${uhr(zeit)} Uhr`);
+  r.feld('Linie', [d.linie, d.richtung && `Richtung ${d.richtung}`].filter(Boolean).join(', '));
   r.feld('Fahrzeug-Nr.', d.fahrzeug);
   r.feld('Einstieg', d.einstieg);
   r.feld('Kontrolle', d.halt);
-  r.absatz();
+  r.feld('Prüfer-Nr.', e('pruefer'));
+  r.gap(12);
   r.feld('Beanstandung', d.grund, { bold: true });
-  r.feld('Fahrausweis', d.ticket);
-  r.feld('Eingezogen', d.ticket && d.eingezogen);
+  r.feld('Fahrausweis', d.ticket && d.ticket + (d.eingezogen === 'Ja' ? ' (eingezogen)' : ''));
   r.feld('Bemerkung', d.bemerkung);
   r.absatz();
-  r.row('Erhöhtes Beförderungsentgelt', eur(g.soll));
-  r.row(g.art ? `Zahlung (${g.art})` : 'Zahlung', eur(g.ist));
-  r.gap(6);
+  if (g.ist) { r.row('Erhöhtes Beförderungsentgelt', eur(g.soll)); r.row(`Gezahlt (${g.art})`, eur(g.ist)); }
   r.row('Zu zahlen', eur(g.rest), { size: 36, bold: true });
-  r.absatz();
-
-  absatz('Sehr geehrter Fahrgast,');
-  absatz(`bei einer Kontrolle am ${datum(zeit)} ${d.grund === 'Zeitkarte vergessen' ? 'konnten Sie keinen gültigen Fahrausweis vorzeigen' : 'wurden Sie ohne gültigen Fahrausweis angetroffen'}. Nach ${e('grundlage')} ist deshalb ein erhöhtes Beförderungsentgelt von ${eur(g.soll)} zu zahlen.`);
-  if (g.ist) absatz(`Wir haben ${eur(g.ist)} erhalten (${g.art === 'Bar' ? 'Barzahlung' : 'Kartenzahlung'}).${offen ? '' : ' Der Betrag ist damit vollständig bezahlt.'}`, { bold: !offen });
+  r.gap(8);
+  absatz(`${d.grund === 'Zeitkarte vergessen' ? 'Sie konnten keinen gültigen Fahrausweis vorzeigen' : 'Sie wurden ohne gültigen Fahrausweis angetroffen'}. Nach ${e('grundlage')} ist deshalb ein erhöhtes Beförderungsentgelt von ${eur(g.soll)} zu zahlen.${offen ? '' : ' Der Betrag ist vollständig bezahlt.'}`);
   if (offen) {
-    absatz(`Bitte überweisen Sie ${eur(g.rest)} auf dieses Konto:`);
+    r.text(`Bitte bis ${datum(plusTage(zeit, tage('frist', 14)))} überweisen (${tage('frist', 14)} Tage):`, { bold: true });
+    r.gap(6);
     const X = 164; // schmale Spalte, damit die IBAN in eine Zeile passt
     r.feld('Kontoinhaber', e('empf'), { X }); r.feld('Bank', e('bank'), { X }); r.feld('IBAN', e('iban'), { X }); r.feld('BIC', e('bic'), { X });
-    r.gap(6);
     r.row('Verwendungszweck', id, { bold: true });
-    r.gap(12);
-    absatz('Ohne die Beleg-Nr. können wir Ihre Zahlung nicht zuordnen.', { bold: true });
-    absatz(`Zahlbar bis ${datum(plusTage(zeit, tage('frist', 14)))} (${tage('frist', 14)} Tage ab dem Tag der Kontrolle).`, { bold: true });
-    absatz(e('verzug'));
+    r.gap(8);
+    absatz(`Ohne die Beleg-Nr. können wir Ihre Zahlung nicht zuordnen. ${e('verzug')}`);
   }
-  r.absatz();
-  r.text('Zeitkarte nachreichen', { bold: true });
-  absatz(`Hatten Sie bei der Kontrolle eine gültige persönliche Zeitkarte? Dann ermäßigt sich der Betrag auf 7,00 EUR, wenn Sie uns das innerhalb von ${tage('nachweis', 7)} Tagen ab dem Tag der Kontrolle nachweisen.`);
-  if (e('kontakt')) {
-    r.text('Einspruch und Fragen', { bold: true });
-    absatz('Bitte schreiben Sie uns und geben Sie dabei die Beleg-Nr. an:');
-    absatz(e('kontakt'));
+  if (!firma) { // Hinweise nur für den Fahrgast
+    r.text('Zeitkarte nachreichen', { bold: true });
+    absatz(`Hatten Sie bei der Kontrolle eine gültige persönliche Zeitkarte? Dann ermäßigt sich der Betrag auf 7,00 EUR, wenn Sie uns das innerhalb von ${tage('nachweis', 7)} Tagen ab dem Tag der Kontrolle nachweisen.`);
+    if (e('kontakt')) { r.text('Einspruch und Fragen (bitte Beleg-Nr. angeben)', { bold: true }); absatz(e('kontakt').split('\n').map(z => z.trim()).filter(Boolean).join(', ')); }
+    if (e('recht')) { r.text('Rechtlicher Hinweis', { bold: true }); absatz(e('recht')); }
+    if (e('dse2')) { r.text('Datenschutz', { bold: true }); absatz(e('dse2')); }
   }
-  if (e('recht')) { r.text('Rechtlicher Hinweis', { bold: true }); absatz(e('recht')); }
-  if (e('dse2')) { r.text('Datenschutz', { bold: true }); absatz(e('dse2')); }
-  if (firma) { r.unterschrift(); r.text('Unterschrift Fahrgast (Beleg erhalten)', { size: 23 }); }
-  r.absatz();
-  if (test) TEST(r);
-  r.text(`${id}, ${datum(zeit)} ${uhr(zeit)}`, { size: 23, align: 'center' });
   r.gap(8);
+  if (firma) { r.unterschrift(); r.text('Unterschrift Fahrgast (Beleg erhalten)', { size: 23 }); r.gap(12); }
+  if (test) TEST(r);
   r.text('Gültig als Fahrausweis bis Fahrtende', { bold: true, align: 'center' });
 };
 
@@ -205,10 +184,10 @@ const testbeleg = r => {
 const status = s => { $('status').textContent = s; };
 // Alles vor navigator.share läuft ohne Warten: Safari erlaubt Teilen nur direkt nach dem Tippen.
 // Ergebnis: true = vollständig, 'teil' = nach mindestens einem Teil abgebrochen, false = nichts übergeben
-async function drucken(bau, name) {
+async function drucken(bau, name, mehrteilig = false) {
   let dateien;
   try {
-    const pdf = $('format').value === 'pdf', t = teilen(render(bau));
+    const pdf = $('format').value === 'pdf', bild = render(bau), t = mehrteilig ? teilen(bild) : [bild];
     dateien = t.map((c, i) => new File([pdf ? pdfBytes(c) : pngBytes(c)], `${name}${t.length > 1 ? `-teil${i + 1}` : ''}.${pdf ? 'pdf' : 'png'}`, { type: pdf ? 'application/pdf' : 'image/png' }));
   } catch { status('Der Beleg lässt sich nicht erzeugen.'); return false; }
   const n = dateien.length;
@@ -452,7 +431,7 @@ $('beginnen').onclick = () => {
   schicht = { start: Date.now(), kontrolliert: 0, belege: [] }; merk(dauer, 'schicht', schicht); schichtZeigen();
 };
 alle('[data-z]').forEach(b => { b.onclick = () => { schicht.kontrolliert = Math.max(0, schicht.kontrolliert + Number(b.dataset.z)); merk(dauer, 'schicht', schicht); schichtZeigen(); }; });
-$('bericht').onclick = () => drucken(schichtbericht(schicht), 'schichtbericht');
+$('bericht').onclick = () => drucken(schichtbericht(schicht), 'schichtbericht', true);
 $('beenden').onclick = async () => {
   if (!await fragen('Schicht beenden?', 'Zähler und Belegliste werden gelöscht. Hast du den Schichtbericht schon gedruckt?', 'Schicht beenden')) return;
   schicht = null; merk(dauer, 'schicht', null); Object.keys(archiv).forEach(k => delete archiv[k]);

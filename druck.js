@@ -4,9 +4,10 @@ const $ = id => document.getElementById(id);
 
 // Fehldrucke auf dem SPP-R310 waren immer um rund 900 Zeilen versetzt, das sind 64 KB (72 Byte je Zeile).
 // Vermutlich läuft sein Empfangsspeicher über, weil das iPhone schneller sendet, als er druckt.
-// Deshalb geht der Beleg in Teilen hinaus, die einzeln ganz in den Speicher passen.
+// Kurze Belege ohne große schwarze Flächen halten den Rückstand klein: Der früheste Fehldruck
+// begann nach etwa 1850 gesendeten Zeilen. Nur lange Schichtberichte werden geteilt.
 const TEIL = 860;
-const MAX_ZEILEN = 2400; // drei Teile mit Spielraum für gute Trennstellen; längere Belege werden enger gesetzt
+const MAX_ZEILEN = 1500;
 
 /* ---------- Druckbild ---------- */
 function render(build) {
@@ -86,7 +87,7 @@ function render(build) {
         const q = qrcode(0, 'M');
         q.addData(unescape(encodeURIComponent(s)), 'Byte'); // UTF-8, damit Umlaute stimmen
         q.make();
-        const n = q.getModuleCount(), m = Math.max(3, Math.min(8, Math.floor((k < 1 ? 200 : 260) / n))), left = Math.floor((W - n * m) / 2);
+        const n = q.getModuleCount(), m = Math.max(3, Math.min(8, Math.floor(260 / n))), left = Math.floor((W - n * m) / 2);
         y += m * 4;
         if (draw) for (let i = 0; i < n; i++) for (let j = 0; j < n; j++) if (q.isDark(i, j)) x.fillRect(left + j * m, y + i * m, m, m);
         y += n * m + m * 4;
@@ -110,7 +111,7 @@ function render(build) {
 // Druckbild an den größten Lücken zwischen Textzeilen teilen
 function teilen(c) {
   const h = c.height, n = Math.ceil(h / TEIL);
-  if (n < 2) return [c];
+  if (h <= MAX_ZEILEN) return [c];
   const a = c.getContext('2d').getImageData(0, 0, W, h).data, leer = y => { for (let i = y * W * 4, e = i + W * 4; i < e; i += 4) if (!a[i]) return false; return true; };
   const teile = [];
   for (let i = 0, von = 0; von < h; i++) {

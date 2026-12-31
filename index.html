@@ -1,0 +1,121 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<title>Belegdruck</title>
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="robots" content="noindex">
+<meta name="theme-color" content="#ffd400">
+<meta name="apple-mobile-web-app-title" content="Belegdruck">
+<link rel="apple-touch-icon" href="icon-180.png">
+<link rel="icon" href="icon-180.png">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header>
+  <h1>Belegdruck</h1>
+  <nav aria-label="Belegart">
+    <button type="button" data-tab="test">Test</button>
+    <button type="button" data-tab="pruef">Prüfbeleg</button>
+    <button type="button" data-tab="bon">Kassenbon</button>
+    <button type="button" data-tab="text">Freitext</button>
+  </nav>
+</header>
+
+<main>
+<div class="form">
+  <section data-view="test">
+    <h2>Testbeleg drucken</h2>
+    <ol>
+      <li>Drucker einschalten und in den iPhone-Einstellungen unter Bluetooth koppeln.</li>
+      <li>Unten auf „Drucken“ tippen und im Menü mPrint wählen.</li>
+      <li>Den Ausdruck ansehen und die Fragen beantworten.</li>
+    </ol>
+    <h3>Was ist herausgekommen?</h3>
+    <div id="fragen"></div>
+    <label>Drucker oder Fehlermeldung (freiwillig)<input id="t-notiz" autocomplete="off"></label>
+    <button type="button" class="second" id="kopieren">Ergebnis kopieren</button>
+    <p id="kopiert" role="status"></p>
+    <textarea id="ergebnis" readonly hidden rows="8" aria-label="Testergebnis zum Kopieren"></textarea>
+  </section>
+
+  <section data-view="pruef" hidden>
+    <h2>Prüfbeleg</h2>
+    <form id="f-pruef" autocomplete="off">
+      <div class="two">
+        <label>Vorname<input id="p-vor" autocapitalize="words"></label>
+        <label>Nachname<input id="p-nach" autocapitalize="words"></label>
+      </div>
+      <label>Geburtsdatum<input id="p-geb" inputmode="numeric" placeholder="TT.MM.JJJJ"></label>
+      <label>Straße und Hausnummer<input id="p-str"></label>
+      <label>PLZ und Ort<input id="p-ort"></label>
+      <div class="two">
+        <label>Linie<input id="p-linie"></label>
+        <label>Haltestelle<input id="p-halt"></label>
+      </div>
+      <label>Grund<select id="p-grund">
+        <option>Kein Fahrausweis</option>
+        <option>Fahrausweis nicht entwertet</option>
+        <option>Fahrausweis ungültig oder abgelaufen</option>
+        <option>Falscher Geltungsbereich</option>
+        <option>Zeitkarte nicht dabei</option>
+        <option>Sonstiges</option>
+      </select></label>
+      <div class="two">
+        <label>Betrag in Euro<input id="p-betrag" inputmode="decimal" value="60,00"></label>
+        <label>Zahlung<select id="p-zahl"><option>Offen</option><option>Bar bezahlt</option><option>Mit Karte bezahlt</option></select></label>
+      </div>
+      <label>Bemerkung<textarea id="p-bem" rows="2"></textarea></label>
+      <label>Prüfernummer<input id="p-nr"></label>
+    </form>
+    <p class="hint">Diese Personendaten werden nicht gespeichert. Beim Schließen der App sind sie weg.</p>
+    <button type="button" class="second" data-neu="pruef">Neuer Beleg</button>
+  </section>
+
+  <section data-view="bon" hidden>
+    <h2>Kassenbon</h2>
+    <div id="posten"></div>
+    <button type="button" class="second" id="plus">Artikel hinzufügen</button>
+    <div class="two">
+      <label>Zahlung<select id="b-zahl"><option>Bar</option><option>Karte</option></select></label>
+      <label>Gegeben in Euro<input id="b-geg" inputmode="decimal" placeholder="z. B. 20,00"></label>
+    </div>
+    <button type="button" class="second" data-neu="bon">Neuer Bon</button>
+  </section>
+
+  <section data-view="text" hidden>
+    <h2>Freitext</h2>
+    <label>Überschrift<input id="x-titel" value="Notiz"></label>
+    <label>Text<textarea id="x-text" rows="6">Hier kann alles stehen: Einkaufszettel, Gutschein, Aushang.</textarea></label>
+    <label>Inhalt für QR-Code (freiwillig)<input id="x-qr" autocapitalize="off" placeholder="Link oder Text"></label>
+  </section>
+
+  <details>
+    <summary>Kopfzeile, Fußzeile und Logo</summary>
+    <label>Name<input id="s-name" value="Musterbetrieb"></label>
+    <label>Adresse<textarea id="s-adr" rows="2">Musterstraße 1
+12345 Musterstadt</textarea></label>
+    <label>Fußzeile<input id="s-fuss" value="Vielen Dank"></label>
+    <label>Logo (Bild)<input id="s-logo" type="file" accept="image/*"></label>
+    <button type="button" class="second" id="logo-weg" hidden>Logo entfernen</button>
+  </details>
+</div>
+
+<div class="paper">
+  <p class="cap">Druckvorschau</p>
+  <img id="bild" alt="Vorschau des Belegs">
+</div>
+</main>
+
+<footer>
+  <p id="status" role="status"></p>
+  <div>
+    <select id="format" aria-label="Dateiformat"><option value="pdf">PDF</option><option value="png">Bild</option></select>
+    <button type="button" id="drucken">Drucken</button>
+  </div>
+</footer>
+<script src="qrcode.js"></script>
+<script src="app.js"></script>
+</body>
+</html>

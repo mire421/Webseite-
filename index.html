@@ -10,7 +10,7 @@
 <link rel="apple-touch-icon" href="icon-180.png">
 <link rel="icon" href="icon-180.png">
 <link rel="manifest" href="manifest.webmanifest">
-<link rel="stylesheet" href="style.css?v=2">
+<link rel="stylesheet" href="style.css?v=3">
 </head>
 <body>
 <header>
@@ -26,15 +26,15 @@
 <main>
 <div class="form">
   <section data-view="test">
-    <h2>Testbeleg drucken (Version 2)</h2>
+    <h2>Testbeleg drucken (Version 3)</h2>
     <ol>
       <li>Drucker einschalten und in den iPhone-Einstellungen unter Bluetooth koppeln.</li>
       <li>Unten auf „Drucken“ tippen und im Menü mPrint wählen.</li>
-      <li>Den Ausdruck ansehen und die Fragen beantworten.</li>
+      <li>Schrift A, B oder C aussuchen und unten unter „Schrift, Kopfzeile und Logo“ einstellen.</li>
     </ol>
     <h3>Was ist herausgekommen?</h3>
     <div id="fragen"></div>
-    <label>Drucker oder Fehlermeldung (freiwillig)<input id="t-notiz" autocomplete="off"></label>
+    <label>Beste Schrift (A, B oder C) und Bemerkung<input id="t-notiz" autocomplete="off"></label>
     <button type="button" class="second" id="kopieren">Ergebnis kopieren</button>
     <p id="kopiert" role="status"></p>
     <textarea id="ergebnis" readonly hidden rows="8" aria-label="Testergebnis zum Kopieren"></textarea>
@@ -92,8 +92,8 @@
   </section>
 
   <details>
-    <summary>Druckstärke, Kopfzeile und Logo</summary>
-    <label>Druckstärke<select id="kraft"><option value="0">Schrift normal</option><option value="1" selected>Schrift kräftig</option><option value="2">Schrift sehr kräftig</option></select></label>
+    <summary>Schrift, Kopfzeile und Logo</summary>
+    <label>Schrift<select id="kraft"><option value="fein">A Fein</option><option value="normal" selected>B Normal</option><option value="kraeftig">C Kräftig</option></select></label>
     <label>Name<input id="s-name" value="Musterbetrieb"></label>
     <label>Adresse<textarea id="s-adr" rows="2">Musterstraße 1
 12345 Musterstadt</textarea></label>
@@ -117,6 +117,6 @@
   </div>
 </footer>
 <script src="qrcode.js"></script>
-<script src="app.js?v=2"></script>
+<script src="app.js?v=3"></script>
 </body>
 </html>

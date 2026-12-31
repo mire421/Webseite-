@@ -1,5 +1,5 @@
 {
-const VERSION = 2;
+const VERSION = 3;
 const W = 576; // druckbare Breite des SPP-R310 in Punkten: 72 mm bei 203 dpi
 const $ = id => document.getElementById(id);
 const all = s => [...document.querySelectorAll(s)];
@@ -23,13 +23,12 @@ function render(build) {
   const c = document.createElement('canvas');
   const x = c.getContext('2d', { willReadFrequently: true });
   // Erst messen, dann zeichnen: so passt die Papierlänge genau.
-  const kraft = Number($('kraft').value);
   const pass = draw => {
     let y = 20;
-    x.fillStyle = x.strokeStyle = '#000'; x.lineWidth = kraft; x.lineJoin = 'round';
-    // Kontur macht dünne Striche dicker, damit der Thermokopf sie sauber druckt.
-    const ink = (s, px, py) => { x.fillText(s, px, py); if (kraft) x.strokeText(s, px, py); };
-    const font = (size, bold) => { x.font = `${bold ? 700 : 600} ${size}px "Helvetica Neue",Helvetica,Arial,sans-serif`; x.textBaseline = 'top'; };
+    let stil = $('kraft').value; // fein, normal oder kraeftig
+    x.fillStyle = x.strokeStyle = '#000'; x.lineWidth = 1; x.lineJoin = 'round';
+    const ink = (s, px, py) => { x.fillText(s, px, py); if (stil === 'kraeftig') x.strokeText(s, px, py); };
+    const font = (size, bold) => { x.font = `${bold ? (stil === 'fein' ? 600 : 700) : stil === 'fein' ? 400 : 500} ${size}px "Helvetica Neue",Helvetica,Arial,sans-serif`; x.textBaseline = 'top'; };
     const wrap = (s, w) => {
       const out = [];
       for (const par of String(s).split('\n')) {
@@ -49,13 +48,14 @@ function render(build) {
     };
     const r = {
       gap(n = 14) { y += n; },
-      text(s, { size = 30, bold = false, align = 'left' } = {}) {
+      stil(s) { stil = s; },
+      text(s, { size = 26, bold = false, align = 'left' } = {}) {
         font(size, bold);
         x.textAlign = align;
         const px = align === 'center' ? W / 2 : align === 'right' ? W : 0;
         for (const l of wrap(s, W)) { if (draw) ink(l, px, y); y += Math.round(size * 1.28); }
       },
-      row(a, b, { size = 30, bold = false } = {}) {
+      row(a, b, { size = 26, bold = false } = {}) {
         font(size, bold);
         const right = wrap(b, W * 0.62);
         const rw = Math.max(...right.map(l => x.measureText(l).width));
@@ -67,12 +67,8 @@ function render(build) {
         }
         y += h * Math.max(left.length, right.length);
       },
-      line(h = 5) { y += 10; if (draw) x.fillRect(0, y, W, h); y += h + 12; },
-      badge(s) {
-        font(30, true);
-        if (draw) { x.fillRect(0, y, W, 50); x.fillStyle = '#fff'; x.textAlign = 'center'; x.fillText(s, W / 2, y + 10); x.fillStyle = '#000'; }
-        y += 64;
-      },
+      // Gestrichelt statt durchgezogen: Zeilen mit viel Schwarz druckt der Drucker blass.
+      line() { y += 12; if (draw) for (let i = 0; i < W; i += 12) x.fillRect(i, y, 6, 2); y += 16; },
       rect(rx, ry, w, h) { if (draw) x.fillRect(rx, y + ry, w, h); },
       logo(img) {
         const f = Math.min(400 / img.width, 200 / img.height, 1), w = Math.round(img.width * f), h = Math.round(img.height * f);
@@ -90,7 +86,7 @@ function render(build) {
       }
     };
     build(r);
-    return y + 50;
+    return y + 130; // Vorschub, damit die Abrisskante nicht im Text liegt
   };
   const h = Math.ceil(pass(false));
   c.width = W; c.height = h;
@@ -98,7 +94,7 @@ function render(build) {
   pass(true);
   // Thermodrucker kennt nur Schwarz und Weiß.
   const d = x.getImageData(0, 0, W, h), a = d.data;
-  for (let i = 0; i < a.length; i += 4) a[i] = a[i + 1] = a[i + 2] = a[i] * .3 + a[i + 1] * .59 + a[i + 2] * .11 < 170 ? 0 : 255;
+  for (let i = 0; i < a.length; i += 4) a[i] = a[i + 1] = a[i + 2] = a[i] * .3 + a[i + 1] * .59 + a[i + 2] * .11 < 150 ? 0 : 255;
   x.putImageData(d, 0, 0);
   return c;
 }
@@ -154,53 +150,40 @@ let posten = [{ n: 1, name: 'Kaffee', preis: '2,80', mwst: 19 }, { n: 2, name: '
 
 function kopf(r) {
   if (logo) r.logo(logo);
-  if ($('s-name').value) r.text($('s-name').value, { size: 38, bold: true, align: 'center' });
-  if ($('s-adr').value) r.text($('s-adr').value, { size: 28, align: 'center' });
-  r.gap(8);
+  if ($('s-name').value) r.text($('s-name').value, { size: 34, bold: true, align: 'center' });
+  if ($('s-adr').value) r.text($('s-adr').value, { size: 25, align: 'center' });
+  r.gap(4);
 }
-function fuss(r) { if ($('s-fuss').value) { r.gap(8); r.text($('s-fuss').value, { align: 'center' }); } }
+function fuss(r) { if ($('s-fuss').value) { r.gap(10); r.text($('s-fuss').value, { size: 25, align: 'center' }); } }
 
 const belege = {
   test(r) {
     const { zeit } = lauf('test');
-    r.text('TESTBELEG', { size: 52, bold: true, align: 'center' });
-    r.text(`${datum(zeit)}, ${uhr(zeit)} Uhr`, { align: 'center' });
-    r.text(`Version ${VERSION}, ${$('format').value === 'pdf' ? 'PDF' : 'Bild'}, ${$('kraft').selectedOptions[0].text}`, { align: 'center' });
+    r.stil('normal');
+    r.text('Testbeleg', { size: 40, bold: true, align: 'center' });
+    r.text(`${datum(zeit)}, ${uhr(zeit)} Uhr, Version ${VERSION}, ${$('format').value === 'pdf' ? 'PDF' : 'Bild'}`, { size: 23, align: 'center' });
+    r.text('Welche Schrift sieht am besten aus?', { size: 25, align: 'center' });
+    for (const [buchstabe, name, stil] of [['A', 'Fein', 'fein'], ['B', 'Normal', 'normal'], ['C', 'Kräftig', 'kraeftig']]) {
+      r.line();
+      r.stil(stil);
+      r.row(`${buchstabe}  ${name}`, 'Muster', { size: 32, bold: true });
+      r.gap(4);
+      r.row('Haltestelle', 'Königsplatz'); r.row('Datum', datum(zeit));
+      r.text('Kleine Schrift: Ä Ö Ü ä ö ü ß € § & @', { size: 23 });
+      r.row('Betrag', '60,00 €', { size: 36, bold: true });
+    }
+    r.stil('normal');
     r.line();
-    r.text('1. Breite', { bold: true });
-    r.text('Links und rechts muss je ein dicker Balken ganz zu sehen sein.', { size: 28 });
-    r.gap(8);
-    r.rect(0, 0, 8, 50); r.rect(W - 8, 0, 8, 50); r.rect(0, 23, W, 4);
-    for (let mm = 10; mm < 72; mm += 10) r.rect(mm * 8, 10, 5, 30);
-    r.gap(56);
-    r.text('Abstand der Striche: 10 mm', { size: 27, align: 'center' });
-    r.line();
-    r.text('2. Umlaute und Zeichen', { bold: true });
-    r.text('Ä Ö Ü ä ö ü ß € § & @', { size: 34 });
-    r.line();
-    r.text('3. Schriftgrößen', { bold: true });
-    r.text('Klein: 60,00 € gut lesbar?', { size: 24 });
-    r.text('Normal: 60,00 € gut lesbar?', { size: 30 });
-    r.text('Groß: 60,00 €', { size: 44, bold: true });
-    r.line();
-    r.text('4. Linien', { bold: true });
-    r.text('In jeder Gruppe müssen 6 Striche sein.', { size: 28 });
-    r.gap(6);
-    [2, 3, 4, 6].forEach((b, g) => { for (let i = 0; i < 6; i++) r.rect(g * 148 + i * 18, 0, b, 50); });
-    r.gap(60);
-    r.rect(0, 0, W, 40);
-    r.gap(52);
-    r.line();
-    r.text('5. QR-Code', { bold: true });
-    r.text('Mit der iPhone-Kamera scannen:', { size: 28 });
     r.qr('Testdruck erfolgreich: äöü € 60,00');
-    r.text('Ende des Testbelegs', { bold: true, align: 'center' });
+    r.text('Ende des Testbelegs', { size: 23, align: 'center' });
   },
   pruef(r) {
     const { nr, zeit } = lauf('pruef'), id = `P-${String(nr).padStart(5, '0')}`, v = k => $('p-' + k).value.trim(), betrag = cents(v('betrag'));
-    r.badge('TEST - NICHT GÜLTIG');
     kopf(r);
-    r.text('Prüfbeleg', { size: 40, bold: true });
+    r.line();
+    r.text('Prüfbeleg', { size: 40, bold: true, align: 'center' });
+    r.text('TEST – NICHT GÜLTIG', { size: 26, bold: true, align: 'center' });
+    r.line();
     r.row('Vorgang', id); r.row('Datum', datum(zeit)); r.row('Uhrzeit', uhr(zeit));
     if (v('linie')) r.row('Linie', v('linie'));
     if (v('halt')) r.row('Haltestelle', v('halt'));
@@ -210,10 +193,11 @@ const belege = {
     const adr = [v('str'), v('ort')].filter(Boolean).join('\n');
     if (adr) r.row('Anschrift', adr);
     r.line();
-    r.text('Grund', { size: 28 }); r.text(v('grund'), { bold: true });
-    if (v('bem')) { r.gap(6); r.text('Bemerkung', { size: 28 }); r.text(v('bem')); }
+    r.text('Grund', { size: 25 }); r.text(v('grund'), { bold: true });
+    if (v('bem')) { r.gap(6); r.text('Bemerkung', { size: 25 }); r.text(v('bem')); }
     r.line();
-    r.row('Betrag', betrag === null ? '-' : euro(betrag), { size: 40, bold: true });
+    r.row('Betrag', betrag === null ? '-' : euro(betrag), { size: 38, bold: true });
+    r.gap(4);
     r.row('Zahlung', v('zahl'));
     if (v('nr')) r.row('Prüfernummer', v('nr'));
     // Bewusst ohne Personendaten im QR-Code
@@ -222,18 +206,19 @@ const belege = {
   },
   bon(r) {
     const { nr, zeit } = lauf('bon'), s = summe();
-    r.badge('TESTBON');
     kopf(r);
-    r.row(`Bon ${String(nr).padStart(5, '0')}`, `${datum(zeit)} ${uhr(zeit)}`, { size: 28 });
+    r.text('TESTBON', { size: 26, bold: true, align: 'center' });
+    r.gap(8);
+    r.row(`Bon ${String(nr).padStart(5, '0')}`, `${datum(zeit)} ${uhr(zeit)}`, { size: 25 });
     r.line();
     for (const p of posten) {
       const c = cents(p.preis);
       if (c === null || !(p.n > 0)) continue;
       r.row(`${p.n} x ${p.name || 'Artikel'}`, euro(p.n * c));
-      if (p.n > 1) r.text(`   Einzelpreis ${euro(c)}`, { size: 27 });
+      if (p.n > 1) r.text(`   Einzelpreis ${euro(c)}`, { size: 23 });
     }
     r.line();
-    r.row('Summe', euro(s.total), { size: 42, bold: true });
+    r.row('Summe', euro(s.total), { size: 38, bold: true });
     r.gap(6);
     r.row('Zahlung', $('b-zahl').value);
     const g = cents($('b-geg').value);
@@ -241,14 +226,14 @@ const belege = {
     r.line();
     for (const satz of [19, 7]) if (s.brutto[satz]) {
       const netto = Math.round(s.brutto[satz] * 100 / (100 + satz));
-      r.row(`Netto ${satz} %`, euro(netto), { size: 27 }); r.row(`MwSt. ${satz} %`, euro(s.brutto[satz] - netto), { size: 27 });
+      r.row(`Netto ${satz} %`, euro(netto), { size: 23 }); r.row(`MwSt. ${satz} %`, euro(s.brutto[satz] - netto), { size: 23 });
     }
     fuss(r);
   },
   text(r) {
     if (logo) r.logo(logo);
     if ($('x-titel').value) { r.text($('x-titel').value, { size: 44, bold: true, align: 'center' }); r.line(); }
-    r.text($('x-text').value, { size: 30 });
+    r.text($('x-text').value, { size: 28 });
     if ($('x-qr').value.trim()) r.qr($('x-qr').value.trim());
   }
 };
@@ -318,7 +303,7 @@ document.addEventListener('input', bald);
 
 // Einstellungen merken, niemals Personendaten
 for (const id of ['s-name', 's-adr', 's-fuss', 'format', 'kraft']) {
-  const key = id === 'format' ? 'format-v2' : id; // alte Formatwahl verwerfen, Bild ist jetzt Standard
+  const key = { format: 'format-v2', kraft: 'kraft-v3' }[id] || id; // alte Auswahl aus früheren Versionen verwerfen
   $(id).value = load(key, $(id).value);
   $(id).addEventListener('input', () => save(key, $(id).value));
 }
@@ -370,7 +355,7 @@ $('drucken').onclick = async () => {
 };
 
 /* ---------- Testergebnis ---------- */
-const fragen = ['mPrint stand im Teilen-Menü', 'Der Beleg wurde gedruckt', 'Beide Randbalken sind zu sehen', 'Umlaute und € stimmen', 'Schrift ist scharf und dunkel', 'QR-Code lässt sich scannen'];
+const fragen = ['Schrift ist scharf und dunkel', 'Rand ist vollständig', 'Unten ist nichts abgeschnitten', 'QR-Code lässt sich scannen'];
 const antwort = {};
 $('fragen').innerHTML = fragen.map((f, i) => `<div class="frage" role="group" aria-label="${f}"><span>${f}</span><button type="button" data-f="${i}" aria-pressed="false">Ja</button><button type="button" data-f="${i}" aria-pressed="false">Nein</button></div>`).join('');
 $('fragen').onclick = e => {
@@ -379,7 +364,7 @@ $('fragen').onclick = e => {
   b.parentNode.querySelectorAll('button').forEach(o => o.setAttribute('aria-pressed', o === b));
 };
 $('kopieren').onclick = async () => {
-  const t = [`Testdruck Bixolon, Version ${VERSION}`, ...fragen.map((f, i) => `${f}: ${antwort[i] || 'offen'}`), `Format: ${$('format').value.toUpperCase()}, ${$('kraft').selectedOptions[0].text}`, `Notiz: ${$('t-notiz').value || '-'}`, `Gerät: ${navigator.userAgent}`].join('\n');
+  const t = [`Testdruck Bixolon, Version ${VERSION}`, ...fragen.map((f, i) => `${f}: ${antwort[i] || 'offen'}`), `Format: ${$('format').value.toUpperCase()}, ${$('kraft').selectedOptions[0].text}`, `Beste Schrift und Notiz: ${$('t-notiz').value || '-'}`, `Gerät: ${navigator.userAgent}`].join('\n');
   try { await navigator.clipboard.writeText(t); $('kopiert').textContent = 'Kopiert. Füge es im Chat mit Claude ein.'; }
   catch { $('ergebnis').value = t; $('ergebnis').hidden = false; $('ergebnis').select(); $('kopiert').textContent = 'Bitte den Text unten markieren und kopieren.'; }
 };

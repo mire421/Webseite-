@@ -1,6 +1,6 @@
 // Offline-Betrieb: zuerst das Netz (höchstens 3 Sekunden), sonst die gespeicherte Version.
-const CACHE = 'belegdruck-11';
-const DATEIEN = ['./', 'style.css?v=11', 'druck.js?v=11', 'app.js?v=11', 'qrcode.js?v=11', 'plz.js?v=11', 'scan.js?v=11', 'manifest.webmanifest', 'icon-180.png', 'icon-512.png'];
+const CACHE = 'belegdruck-12';
+const DATEIEN = ['./', 'style.css?v=12', 'druck.js?v=12', 'app.js?v=12', 'qrcode.js?v=12', 'plz.js?v=12', 'scan.js?v=12', 'manifest.webmanifest', 'icon-180.png', 'icon-512.png'];
 self.addEventListener('install', e => { self.skipWaiting(); e.waitUntil(caches.open(CACHE).then(c => c.addAll(DATEIEN))); });
 self.addEventListener('activate', e => e.waitUntil(caches.keys()
   .then(k => Promise.all(k.filter(n => n.startsWith('belegdruck-') && n !== CACHE).map(n => caches.delete(n))))

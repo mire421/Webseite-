@@ -1,5 +1,5 @@
 {
-const VERSION = 11;
+const VERSION = 12;
 const alle = s => [...document.querySelectorAll(s)];
 const esc = s => String(s).replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
 const lies = (sp, k, d) => { try { return JSON.parse(sp.getItem(k)) ?? d; } catch { return d; } };
@@ -278,8 +278,8 @@ const status = s => { $('status').textContent = s; };
 async function drucken(bau, name, mehrteilig = false) {
   let dateien;
   try {
-    const pdf = $('format').value === 'pdf', bild = render(bau, zeilen()), t = mehrteilig ? teilen(bild) : [bild];
-    dateien = t.map((c, i) => new File([pdf ? pdfBytes(c) : pngBytes(c)], `${name}${t.length > 1 ? `-teil${i + 1}` : ''}.${pdf ? 'pdf' : 'png'}`, { type: pdf ? 'application/pdf' : 'image/png' }));
+    const pdf = $('format').value !== 'png', bild = render(bau, zeilen()), seiten = $('format').value === 'pdf-seiten', t = mehrteilig && !seiten ? teilen(bild) : [bild];
+    dateien = t.map((c, i) => new File([pdf ? pdfBytes(...(seiten ? teilen(c, 480, 480) : [c])) : pngBytes(c)], `${name}${t.length > 1 ? `-teil${i + 1}` : ''}.${pdf ? 'pdf' : 'png'}`, { type: pdf ? 'application/pdf' : 'image/png' }));
   } catch { status('Der Beleg lässt sich nicht erzeugen.'); return false; }
   const n = dateien.length;
   for (let i = 0; i < n;) {

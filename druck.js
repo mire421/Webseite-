@@ -6,7 +6,6 @@ const $ = id => document.getElementById(id);
 // Vermutlich läuft sein Empfangsspeicher über, weil das iPhone schneller sendet, als er druckt.
 // Kurze Belege ohne große schwarze Flächen halten den Rückstand klein: Der früheste Fehldruck
 // begann nach etwa 1850 gesendeten Zeilen. Nur lange Schichtberichte werden geteilt.
-const TEIL = 860;
 const MAX_ZEILEN = 1500;
 
 /* ---------- Druckbild ---------- */
@@ -113,15 +112,15 @@ function render(build, max = MAX_ZEILEN) {
 }
 
 // Druckbild an den größten Lücken zwischen Textzeilen teilen
-function teilen(c) {
+function teilen(c, ab0 = MAX_ZEILEN, TEIL = 860) {
   const h = c.height, n = Math.ceil(h / TEIL);
-  if (h <= MAX_ZEILEN) return [c];
+  if (h <= ab0) return [c];
   const a = c.getContext('2d').getImageData(0, 0, W, h).data, leer = y => { for (let i = y * W * 4, e = i + W * 4; i < e; i += 4) if (!a[i]) return false; return true; };
   const teile = [];
   for (let i = 0, von = 0; von < h; i++) {
     let bis = h;
     if (h - von > TEIL) {
-      const ab = Math.max(von + 200, h - Math.max(1, n - i - 1) * TEIL), ende = von + TEIL;
+      const ab = Math.max(von + Math.round(TEIL * .4), h - Math.max(1, n - i - 1) * TEIL), ende = von + TEIL;
       let lang = 0, lauf = 0; bis = ende;
       for (let y = Math.min(ab, ende - 60); y <= ende; y++) {
         if (y < ende && leer(y)) { lauf++; continue; }
@@ -158,22 +157,25 @@ function pngBytes(c) {
 }
 // Kleines PDF mit 1-Bit-Bild. Die Seite ist 576 pt breit: Programme, die PDFs mit 72 dpi
 // umrechnen, erhalten so genau die 576 Punkte des Druckers und verlieren keine Striche.
-function pdfBytes(c) {
-  const h = c.height, a = c.getContext('2d').getImageData(0, 0, W, h).data, bits = new Uint8Array(W / 8 * h);
-  for (let i = 0; i < W * h; i++) if (a[i * 4] > 127) bits[i >> 3] |= 128 >> (i & 7);
+// Mehrere Bilder werden Seiten derselben Datei.
+function pdfBytes(...seiten) {
   const enc = new TextEncoder(), parts = [], pos = [];
   let len = 0;
   const put = s => { const b = typeof s === 'string' ? enc.encode(s) : s; parts.push(b); len += b.length; };
   const obj = (n, s) => { pos[n] = len; put(`${n} 0 obj\n${s}`); };
   put('%PDF-1.4\n');
   obj(1, '<</Type/Catalog/Pages 2 0 R>>\nendobj\n');
-  obj(2, '<</Type/Pages/Kids[3 0 R]/Count 1>>\nendobj\n');
-  obj(3, `<</Type/Page/Parent 2 0 R/MediaBox[0 0 ${W} ${h}]/Resources<</XObject<</I 4 0 R>>>>/Contents 5 0 R>>\nendobj\n`);
-  obj(4, `<</Type/XObject/Subtype/Image/Width ${W}/Height ${h}/ColorSpace/DeviceGray/BitsPerComponent 1/Length ${bits.length}>>\nstream\n`);
-  put(bits); put('\nendstream\nendobj\n');
-  const s = `q ${W} 0 0 ${h} 0 0 cm /I Do Q`;
-  obj(5, `<</Length ${s.length}>>\nstream\n${s}\nendstream\nendobj\n`);
+  obj(2, `<</Type/Pages/Kids[${seiten.map((_, i) => `${3 + i * 3} 0 R`).join(' ')}]/Count ${seiten.length}>>\nendobj\n`);
+  seiten.forEach((c, i) => {
+    const o = 3 + i * 3, h = c.height, a = c.getContext('2d').getImageData(0, 0, W, h).data, bits = new Uint8Array(W / 8 * h);
+    for (let n = 0; n < W * h; n++) if (a[n * 4] > 127) bits[n >> 3] |= 128 >> (n & 7);
+    obj(o, `<</Type/Page/Parent 2 0 R/MediaBox[0 0 ${W} ${h}]/Resources<</XObject<</I ${o + 1} 0 R>>>>/Contents ${o + 2} 0 R>>\nendobj\n`);
+    obj(o + 1, `<</Type/XObject/Subtype/Image/Width ${W}/Height ${h}/ColorSpace/DeviceGray/BitsPerComponent 1/Length ${bits.length}>>\nstream\n`);
+    put(bits); put('\nendstream\nendobj\n');
+    const s = `q ${W} 0 0 ${h} 0 0 cm /I Do Q`;
+    obj(o + 2, `<</Length ${s.length}>>\nstream\n${s}\nendstream\nendobj\n`);
+  });
   const xref = len;
-  put(`xref\n0 6\n0000000000 65535 f \n${pos.slice(1).map(o => String(o).padStart(10, '0') + ' 00000 n \n').join('')}trailer\n<</Size 6/Root 1 0 R>>\nstartxref\n${xref}\n%%EOF\n`);
+  put(`xref\n0 ${pos.length}\n0000000000 65535 f \n${pos.slice(1).map(o => String(o).padStart(10, '0') + ' 00000 n \n').join('')}trailer\n<</Size ${pos.length}/Root 1 0 R>>\nstartxref\n${xref}\n%%EOF\n`);
   return new Blob(parts, { type: 'application/pdf' });
 }

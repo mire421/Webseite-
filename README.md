@@ -6,7 +6,7 @@ Web-App für Fahrausweisprüfer auf dem iPhone, Druck auf Bixolon SPP-R310 über
 - **Schicht:** Zähler, Quote, Kasse, Belegliste mit Nachdruck und Storno, Schichtbericht.
 - **Einstellungen:** Unternehmen, Konto, Fristen, Belegtexte, Testdruck.
 
-Alle Belege sind fest als „TEST – NICHT GÜLTIG“ gekennzeichnet. Vor echtem Einsatz muss das Verkehrsunternehmen Texte, Fristen und Datenschutz freigeben.
+Solange Angaben fehlen oder Musterdaten enthalten, druckt die App nur Belege mit „TEST – NICHT GÜLTIG“. Sind Prüfer-Nr., Unternehmen, Konto, Kontakt und Datenschutztext vollständig, läuft sie im Echtbetrieb. Belegnummern haben die Form Jahr-Prüfer-laufende Nummer, deshalb braucht jeder Prüfer eine eigene Prüfer-Nr. und ein festes Gerät.
 
 Es gibt keinen Server. Personendaten liegen nur in der Sitzung (`sessionStorage`) und werden mit „Nächster Fahrgast“ gelöscht. Für den Nachdruck bleiben sie im Arbeitsspeicher, bis die Schicht endet oder die App geschlossen wird. Dauerhaft gespeichert werden Einstellungen, zuletzt benutzte Linien und Haltestellen und die Belegliste ohne Personendaten.
 

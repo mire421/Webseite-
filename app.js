@@ -40,10 +40,34 @@ const e = id => $('s-' + id).value.trim();
 const tage = (id, sonst) => { const n = Number(e(id)); return Number.isInteger(n) && n >= 1 && n <= 90 ? n : sonst; };
 const leer = () => ({ linie: '', richtung: '', fahrzeug: '', halt: '', einstieg: '', grund: '', ticket: '', eingezogen: 'Nein', bemerkung: '', ausweis: 'Personalausweis', nachname: '', vorname: '', geburt: '', strasse: '', plz: '', ort: '', betrag: e('betrag'), zahlung: WAHL.zahlung[0], gezahlt: '', teilart: 'Bar', druck: null });
 let D, schritt = 0, seite = 'erfassen', logo = null;
+if (lies(dauer, 'stand', 0) < 6) { // einmalig: Testlogo und Testbelege der Vorversionen entfernen
+  for (const k of ['logo', 'schicht']) dauer.removeItem(k);
+  kurz.removeItem('entwurf'); merk(dauer, 'stand', 6);
+}
 let schicht = lies(dauer, 'schicht', null);
 const archiv = {}; // Nachdruck nur solange die App offen ist: enthält Personendaten
 
-const naechste = z => `${String(z.getFullYear()).slice(2)}-${String(lies(dauer, 'nr-pruef', 1)).padStart(6, '0')}`;
+/* ---------- Echtbetrieb ---------- */
+// Scharf ist die App, sobald die Angaben des Unternehmens echt und vollständig sind. Vorher druckt sie nur Testbelege.
+function ibanOk(s) {
+  s = s.replace(/\s/g, '').toUpperCase();
+  if (!/^[A-Z]{2}\d{2}[A-Z0-9]{11,30}$/.test(s) || (s.startsWith('DE') && !/^DE\d{20}$/.test(s)) || /^..000/.test(s)) return false;
+  let m = 0;
+  for (const z of s.slice(4) + s.slice(0, 4)) for (const n of String(parseInt(z, 36))) m = (m * 10 + +n) % 97;
+  return m === 1;
+}
+function fehlt() {
+  const muster = id => !e(id) || /muster|example\./i.test(e(id));
+  return [['pruefer', 'Prüfer-Nr.', !/^[A-Za-z0-9]{1,8}$/.test(e('pruefer'))], ['name', 'Name des Unternehmens', muster('name')], ['adr', 'Adresse', muster('adr')], ['empf', 'Kontoinhaber', muster('empf')], ['bank', 'Bank', muster('bank')], ['iban', 'gültige IBAN', !ibanOk(e('iban'))], ['bic', 'BIC', !/^[A-Z]{6}[A-Z0-9]{2}([A-Z0-9]{3})?$/i.test(e('bic')) || /^MUST/i.test(e('bic'))], ['kontakt', 'Kontakt für Einspruch', muster('kontakt')], ['dse2', 'Datenschutztext', muster('dse2')]].filter(f => f[2]).map(f => f[1]);
+}
+const imTest = () => fehlt().length > 0;
+// Prüfer-Nr. in der Belegnummer: So vergeben zwei Geräte nie dieselbe Nummer.
+const naechste = z => imTest() ? `TEST-${String(lies(dauer, 'nr-test', 1)).padStart(4, '0')}` : `${String(z.getFullYear()).slice(2)}-${e('pruefer').toUpperCase()}-${String(lies(dauer, 'nr-scharf', 1)).padStart(6, '0')}`;
+function betriebZeigen() {
+  const f = fehlt();
+  $('betrieb').className = 'karte ' + (f.length ? 'test' : 'scharf');
+  $('betrieb').innerHTML = f.length ? `<b>Testbetrieb</b><br>Für den Echtbetrieb fehlen noch: ${f.map(esc).join(', ')}.` : '<b>Echtbetrieb</b><br>Belege werden ohne Testhinweis gedruckt.';
+}
 function geld(d) {
   const soll = cents(d.betrag) ?? 0;
   const i = WAHL.zahlung.indexOf(d.zahlung);
@@ -61,18 +85,18 @@ function kopf(r) {
 const TEST = r => r.text('TEST – NICHT GÜLTIG', { bold: true, align: 'center' });
 
 const pruefbeleg = (d, { firma = false, zweit = false } = {}) => r => {
-  const zeit = d.druck ? new Date(d.druck.zeit) : new Date(), id = d.druck?.id || naechste(zeit), g = geld(d), offen = g.rest > 0;
+  const zeit = d.druck ? new Date(d.druck.zeit) : new Date(), id = d.druck?.id || naechste(zeit), test = d.druck ? d.druck.test : imTest(), g = geld(d), offen = g.rest > 0;
   const absatz = (t, o = {}) => { if (t) { r.text(t, { size: 25, ...o }); r.gap(16); } };
   kopf(r);
   r.line();
   r.text(offen ? 'Zahlungsaufforderung' : 'Quittung', { size: 38, bold: true, align: 'center' });
   r.text('zur Fahrausweisprüfung', { align: 'center' });
-  TEST(r);
+  if (test) TEST(r);
   r.gap(12);
   r.text('Beleg-Nr.', { align: 'center' });
   r.text(id, { size: 44, bold: true, align: 'center' });
   r.text('Bitte bei Zahlungen und Rückfragen angeben', { size: 23, align: 'center' });
-  r.qr(`TEST ${id} | ${datum(zeit)} ${uhr(zeit)} | ${eur(g.rest)}`); // bewusst ohne Personendaten
+  r.qr(`${id} | ${datum(zeit)} ${uhr(zeit)} | ${eur(g.rest)}`); // bewusst ohne Personendaten
   r.text((firma ? 'Ausfertigung für das Unternehmen' : 'Ausfertigung für den Fahrgast') + (zweit ? ', Zweitschrift' : ''), { size: 23, align: 'center' });
   r.line();
   r.feld('Prüfer-Nr.', e('pruefer'));
@@ -128,7 +152,7 @@ const pruefbeleg = (d, { firma = false, zweit = false } = {}) => r => {
   if (e('dse2')) { r.text('Datenschutz', { bold: true }); absatz(e('dse2')); }
   if (firma) { r.gap(90); r.line(); r.text('Unterschrift Fahrgast (Beleg erhalten)', { size: 23 }); }
   r.line();
-  TEST(r);
+  if (test) TEST(r);
   r.text(`${id}, ${datum(zeit)} ${uhr(zeit)}`, { size: 23, align: 'center' });
   r.gap(8);
   r.text('Gültig als Fahrausweis bis Fahrtende', { bold: true, align: 'center' });
@@ -136,7 +160,7 @@ const pruefbeleg = (d, { firma = false, zweit = false } = {}) => r => {
 
 const stornobeleg = b => r => {
   kopf(r); r.line();
-  r.text('Storno', { size: 38, bold: true, align: 'center' }); TEST(r); r.line();
+  r.text('Storno', { size: 38, bold: true, align: 'center' }); r.line();
   r.feld('Beleg-Nr.', b.id, { bold: true }); r.feld('Erstellt', `${datum(new Date(b.zeit))}, ${uhr(new Date(b.zeit))}`);
   r.feld('Storniert', `${datum(new Date(b.storno))}, ${uhr(new Date(b.storno))}`); r.feld('Prüfer-Nr.', e('pruefer')); r.feld('Betrag', eur(b.soll));
   r.line();
@@ -249,6 +273,7 @@ function zeigen() {
     if (schritt === 4) $('bild').src = render(pruefbeleg(D)).toDataURL('image/png');
   }
   if (seite === 'schicht') schichtZeigen();
+  if (seite === 'mehr') betriebZeigen();
 }
 function neuerFahrgast() {
   const alt = D; D = leer();
@@ -290,9 +315,12 @@ $('weiter').onclick = async () => {
   const f = pruefen();
   if (f) { gehe(f[0]); return status(f[1]); }
   const zeit = new Date();
-  D.druck = { id: naechste(zeit), zeit: zeit.getTime() };
+  const test = imTest();
+  D.druck = { id: naechste(zeit), zeit: zeit.getTime(), test };
   if (!await drucken(pruefbeleg(D), 'beleg-' + D.druck.id)) { D.druck = null; return; }
-  merk(dauer, 'nr-pruef', lies(dauer, 'nr-pruef', 1) + 1);
+  const zaehler = test ? 'nr-test' : 'nr-scharf';
+  merk(dauer, zaehler, lies(dauer, zaehler, 1) + 1);
+  if (test) { sichern(); zeigen(); scrollTo(0, 0); return; } // Testbelege zählen nicht zur Schicht
   if (!schicht) schicht = { start: zeit.getTime(), kontrolliert: 0, belege: [] };
   const g = geld(D);
   schicht.belege.unshift({ id: D.druck.id, zeit: D.druck.zeit, linie: D.linie, grund: D.grund, soll: g.soll, ist: g.ist, art: g.art, storno: 0 }); // ohne Personendaten
@@ -352,11 +380,11 @@ $('beenden').onclick = async () => {
 for (const id of ['s-pruefer', 's-name', 's-adr', 's-betrag', 's-frist', 's-nachweis', 's-empf', 's-bank', 's-iban', 's-bic', 's-grundlage', 's-verzug', 's-recht', 's-dse2', 's-kontakt', 'format', 'kraft']) {
   const k = { format: 'format-v2', kraft: 'kraft-v3' }[id] || id;
   $(id).value = lies(dauer, k, $(id).value);
-  $(id).addEventListener('input', () => { merk(dauer, k, $(id).value); if (id === 's-betrag' && !D.druck) { D.betrag = $(id).value; sichern(); felderZeigen(); } });
+  $(id).addEventListener('input', () => { merk(dauer, k, $(id).value); betriebZeigen(); if (id === 's-betrag' && !D.druck) { D.betrag = $(id).value; sichern(); felderZeigen(); } });
 }
 for (const [id, s] of [['s-frist', 14], ['s-nachweis', 7]]) $(id).addEventListener('change', () => { if (Number(e(id.slice(2))) !== tage(id.slice(2), s)) { $(id).value = s; merk(dauer, id, String(s)); status(`Erlaubt sind 1 bis 90 Tage. Zurückgesetzt auf ${s}.`); } });
 $('testdruck').onclick = () => drucken(testbeleg, 'testbeleg');
-$('version').textContent = `Prüfdienst, Version ${VERSION}. Alle Belege sind als Test gekennzeichnet.`;
+$('version').textContent = `Prüfdienst, Version ${VERSION}.`;
 function logoLaden(url) {
   const i = new Image();
   i.onload = () => { logo = i; $('logo-weg').hidden = false; zeigen(); };

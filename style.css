@@ -62,3 +62,5 @@ summary{padding:12px 0 6px;font-weight:700;font-size:18px;min-height:44px;cursor
 dialog{border:0;border-radius:18px;padding:22px;width:min(400px,calc(100% - 40px));background:var(--card);color:var(--ink)}
 dialog::backdrop{background:#0009}dialog h2{margin:0 0 8px}dialog p{margin:0 0 18px;white-space:pre-line}
 dialog div{display:grid;gap:10px}dialog .haupt{order:-1}dialog .zweit{margin:0}
+#betrieb{line-height:1.45;padding:14px 16px;border-left:5px solid #b45309}
+#betrieb.scharf{border-color:#15803d}

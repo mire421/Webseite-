@@ -14,6 +14,7 @@ function render(build, max = MAX_ZEILEN) {
   const c = document.createElement('canvas');
   const x = c.getContext('2d', { willReadFrequently: true });
   // Erst messen, dann zeichnen: so passt die Papierlänge genau.
+  let lk = 1; // Logogröße
   let k = 1; // Satzdichte: 1 = normal, kleiner = enger
   const eng = n => Math.round(n * k), gr = n => n > 26 ? n : eng(n); // Überschriften und Beträge bleiben groß
   const pass = draw => {
@@ -81,7 +82,7 @@ function render(build, max = MAX_ZEILEN) {
       unterschrift() { y += eng(110); if (draw) x.fillRect(0, y, W * 0.7, 2); y += 10; },
       rect(rx, ry, w, h) { if (draw) x.fillRect(rx, y + ry, w, h); },
       logo(img) {
-        const f = Math.min(400 / img.width, 200 / img.height, 1), w = Math.round(img.width * f), h = Math.round(img.height * f);
+        const f = lk * Math.min(400 / img.width, 200 / img.height, 1), w = Math.round(img.width * f), h = Math.round(img.height * f);
         if (draw) x.drawImage(dither(img, w, h), Math.round((W - w) / 2), y);
         y += h + 14;
       },
@@ -100,6 +101,7 @@ function render(build, max = MAX_ZEILEN) {
   };
   let h = Math.ceil(pass(false));
   while (build.name !== 'laengentest' && h > max && k > 0.77) { k -= 0.02; h = Math.ceil(pass(false)); }
+  while ($('laenge').value === 'mittel' && h > max && lk > 0.45) { lk -= 0.05; h = Math.ceil(pass(false)); }
   c.width = W; c.height = h;
   x.fillStyle = '#fff'; x.fillRect(0, 0, W, h);
   pass(true);

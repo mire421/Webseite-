@@ -1,5 +1,5 @@
 {
-const VERSION = 10;
+const VERSION = 11;
 const alle = s => [...document.querySelectorAll(s)];
 const esc = s => String(s).replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
 const lies = (sp, k, d) => { try { return JSON.parse(sp.getItem(k)) ?? d; } catch { return d; } };
@@ -86,8 +86,9 @@ function kopf(r) {
 }
 const TEST = r => r.text('TEST – NICHT GÜLTIG', { bold: true, align: 'center' });
 
-// Kompakt (rund 19 cm) druckt der SPP-R310 nachweislich sauber. Mittel und Lang hängen von Akku und Drucktempo ab.
-const LAENGE = { kompakt: 1500, mittel: 1900, lang: 2350 };
+// Übergelaufen ist der Speicher des SPP-R310 bisher frühestens nach etwa 1850 Zeilen (23 cm), im Längentest nach etwa 1980.
+// Kompakt ist erprobt, Mittel bleibt knapp 100 Zeilen darunter, Lang verrutscht beim ersten Druck.
+const LAENGE = { kompakt: 1500, mittel: 1760, lang: 2350 };
 const zeilen = () => LAENGE[$('laenge').value];
 const pruefbeleg = (d, o) => ($('laenge').value === 'lang' ? belegLang : belegKurz)(d, o);
 

@@ -1,423 +1,388 @@
 {
-const VERSION = 4;
-const W = 576; // druckbare Breite des SPP-R310 in Punkten: 72 mm bei 203 dpi
-const $ = id => document.getElementById(id);
-const all = s => [...document.querySelectorAll(s)];
-const load = (k, d) => { try { return JSON.parse(localStorage.getItem(k)) ?? d; } catch { return d; } };
-const save = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); return true; } catch { return false; } };
+const VERSION = 5;
+const alle = s => [...document.querySelectorAll(s)];
+const esc = s => String(s).replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
+const lies = (sp, k, d) => { try { return JSON.parse(sp.getItem(k)) ?? d; } catch { return d; } };
+const merk = (sp, k, v) => { try { sp.setItem(k, JSON.stringify(v)); } catch { /* voll oder gesperrt */ } };
+const dauer = localStorage, kurz = sessionStorage;
 
 /* ---------- Geld und Zeit ---------- */
-// Liefert Cent oder null, wenn die Eingabe kein Betrag ist.
 function cents(s) {
-  s = s.trim().replace(/\s|€/g, '');
+  s = String(s).trim().replace(/\s|€/g, '');
   if (s.includes(',')) s = s.replace(/\.(?=\d{3}(\D|$))/g, '').replace(',', '.');
   return /^\d{1,7}(\.\d{1,2})?$/.test(s) ? Math.round(parseFloat(s) * 100) : null;
 }
-const euro = c => (c < 0 ? '-' : '') + String(Math.floor(Math.abs(c) / 100)).replace(/\B(?=(\d{3})+$)/g, '.') + ',' + String(Math.abs(c) % 100).padStart(2, '0') + ' €';
+const eur = c => String(Math.floor(c / 100)).replace(/\B(?=(\d{3})+$)/g, '.') + ',' + String(c % 100).padStart(2, '0') + ' EUR';
 const p2 = n => String(n).padStart(2, '0');
 const datum = d => `${p2(d.getDate())}.${p2(d.getMonth() + 1)}.${d.getFullYear()}`;
 const uhr = d => `${p2(d.getHours())}:${p2(d.getMinutes())}`;
-
-/* ---------- Druckbild ---------- */
-function render(build) {
-  const c = document.createElement('canvas');
-  const x = c.getContext('2d', { willReadFrequently: true });
-  // Erst messen, dann zeichnen: so passt die Papierlänge genau.
-  const pass = draw => {
-    let y = 20;
-    let stil = $('kraft').value; // fein, normal oder kraeftig
-    x.fillStyle = x.strokeStyle = '#000'; x.lineWidth = 1; x.lineJoin = 'round';
-    const ink = (s, px, py) => { x.fillText(s, px, py); if (stil === 'kraeftig') x.strokeText(s, px, py); };
-    const font = (size, bold) => { x.font = `${bold ? (stil === 'fein' ? 600 : 700) : stil === 'fein' ? 400 : 500} ${size}px "Helvetica Neue",Helvetica,Arial,sans-serif`; x.textBaseline = 'top'; };
-    const wrap = (s, w) => {
-      const out = [];
-      for (const par of String(s).split('\n')) {
-        let line = '';
-        for (let word of par.split(' ')) {
-          if (line && x.measureText(line + ' ' + word).width > w) { out.push(line); line = ''; }
-          while (x.measureText(word).width > w) {
-            let n = word.length - 1;
-            while (n > 1 && x.measureText(word.slice(0, n)).width > w) n--;
-            out.push(word.slice(0, n)); word = word.slice(n);
-          }
-          line = line ? line + ' ' + word : word;
-        }
-        out.push(line);
-      }
-      return out;
-    };
-    const r = {
-      gap(n = 14) { y += n; },
-      stil(s) { stil = s; },
-      text(s, { size = 26, bold = false, align = 'left' } = {}) {
-        font(size, bold);
-        x.textAlign = align;
-        const px = align === 'center' ? W / 2 : align === 'right' ? W : 0;
-        for (const l of wrap(s, W)) { if (draw) ink(l, px, y); y += Math.round(size * 1.28); }
-      },
-      row(a, b, { size = 26, bold = false } = {}) {
-        font(size, bold);
-        const right = wrap(b, W * 0.76);
-        const rw = Math.max(...right.map(l => x.measureText(l).width));
-        const left = wrap(a, W - rw - 16);
-        const h = Math.round(size * 1.28);
-        if (draw) {
-          x.textAlign = 'left'; left.forEach((l, i) => ink(l, 0, y + i * h));
-          x.textAlign = 'right'; right.forEach((l, i) => ink(l, W, y + i * h));
-        }
-        y += h * Math.max(left.length, right.length);
-      },
-      // Tabellenzeile: erste Spalte links, übrige rechtsbündig an ihrer Kante
-      cols(werte, kanten, { size = 23, bold = false } = {}) {
-        font(size, bold);
-        if (draw) werte.forEach((w, i) => { x.textAlign = i ? 'right' : 'left'; ink(w, kanten[i], y); });
-        y += Math.round(size * 1.28);
-      },
-      // Gestrichelt statt durchgezogen: Zeilen mit viel Schwarz druckt der Drucker blass.
-      line() { y += 12; if (draw) for (let i = 0; i < W; i += 12) x.fillRect(i, y, 6, 2); y += 16; },
-      rect(rx, ry, w, h) { if (draw) x.fillRect(rx, y + ry, w, h); },
-      logo(img) {
-        const f = Math.min(400 / img.width, 200 / img.height, 1), w = Math.round(img.width * f), h = Math.round(img.height * f);
-        if (draw) x.drawImage(dither(img, w, h), Math.round((W - w) / 2), y);
-        y += h + 14;
-      },
-      qr(s) {
-        const q = qrcode(0, 'M');
-        q.addData(unescape(encodeURIComponent(s)), 'Byte'); // UTF-8, damit Umlaute stimmen
-        q.make();
-        const n = q.getModuleCount(), m = Math.max(3, Math.min(8, Math.floor(260 / n))), left = Math.floor((W - n * m) / 2);
-        y += m * 4;
-        if (draw) for (let i = 0; i < n; i++) for (let j = 0; j < n; j++) if (q.isDark(i, j)) x.fillRect(left + j * m, y + i * m, m, m);
-        y += n * m + m * 4;
-      }
-    };
-    build(r);
-    return y + 130; // Vorschub, damit die Abrisskante nicht im Text liegt
-  };
-  const h = Math.ceil(pass(false));
-  c.width = W; c.height = h;
-  x.fillStyle = '#fff'; x.fillRect(0, 0, W, h);
-  pass(true);
-  // Thermodrucker kennt nur Schwarz und Weiß.
-  const d = x.getImageData(0, 0, W, h), a = d.data;
-  for (let i = 0; i < a.length; i += 4) a[i] = a[i + 1] = a[i + 2] = a[i] * .3 + a[i + 1] * .59 + a[i + 2] * .11 < 150 ? 0 : 255;
-  x.putImageData(d, 0, 0);
-  return c;
+const plusTage = (d, n) => new Date(d.getFullYear(), d.getMonth(), d.getDate() + n);
+function geburtstag(s) {
+  const m = /^(\d{2})\.(\d{2})\.(\d{4})$/.exec(s); if (!m) return null;
+  const d = new Date(+m[3], m[2] - 1, +m[1]);
+  return d.getMonth() === m[2] - 1 && d.getDate() === +m[1] && d <= new Date() && +m[3] > 1900 ? d : null;
 }
+const alter = (g, h) => h.getFullYear() - g.getFullYear() - (h.getMonth() < g.getMonth() || (h.getMonth() === g.getMonth() && h.getDate() < g.getDate()) ? 1 : 0);
 
-// Graustufen in Punktraster umwandeln (Floyd-Steinberg)
-function dither(img, w, h) {
-  const c = document.createElement('canvas'); c.width = w; c.height = h;
-  const x = c.getContext('2d'); x.fillStyle = '#fff'; x.fillRect(0, 0, w, h); x.drawImage(img, 0, 0, w, h);
-  const d = x.getImageData(0, 0, w, h), a = d.data, g = new Float32Array(w * h);
-  for (let i = 0; i < g.length; i++) g[i] = a[i * 4] * .3 + a[i * 4 + 1] * .59 + a[i * 4 + 2] * .11;
-  for (let y = 0; y < h; y++) for (let i = 0; i < w; i++) {
-    const k = y * w + i, v = g[k] < 128 ? 0 : 255, e = (g[k] - v) / 16;
-    a[k * 4] = a[k * 4 + 1] = a[k * 4 + 2] = v;
-    if (i + 1 < w) g[k + 1] += e * 7;
-    if (y + 1 < h) { if (i) g[k + w - 1] += e * 3; g[k + w] += e * 5; if (i + 1 < w) g[k + w + 1] += e; }
-  }
-  x.putImageData(d, 0, 0);
-  return c;
-}
+/* ---------- Auswahllisten ---------- */
+const GRUND = ['Ohne Fahrausweis', 'Zeitkarte vergessen', 'Fahrausweis nicht entwertet', 'Fahrausweis abgelaufen', 'Falscher Geltungsbereich', 'Falscher Gültigkeitszeitraum', 'Nicht übertragbar, fremde Karte', 'Ermäßigung nicht nachgewiesen', 'Fahrausweis verändert oder unleserlich', 'Sonstiges'];
+const WAHL = {
+  grund: GRUND,
+  eingezogen: ['Nein', 'Ja'],
+  ausweis: ['Personalausweis', 'Reisepass', 'Aufenthaltstitel', 'Führerschein', 'Eigene Angaben', 'Leitstelle', 'Polizei'],
+  zahlung: ['Nein, später überweisen', 'Ja, komplett in bar', 'Ja, komplett mit Karte', 'Ja, einen Teilbetrag'],
+  teilart: ['Bar', 'Karte']
+};
 
-/* ---------- Dateien ---------- */
-function pngBytes(c) {
-  return Uint8Array.from(atob(c.toDataURL('image/png').split(',')[1]), s => s.charCodeAt(0));
-}
-// Kleines PDF mit 1-Bit-Bild. Die Seite ist 576 pt breit: Programme, die PDFs mit 72 dpi
-// umrechnen, erhalten so genau die 576 Punkte des Druckers und verlieren keine Striche.
-function pdfBytes(c) {
-  const h = c.height, a = c.getContext('2d').getImageData(0, 0, W, h).data, bits = new Uint8Array(W / 8 * h);
-  for (let i = 0; i < W * h; i++) if (a[i * 4] > 127) bits[i >> 3] |= 128 >> (i & 7);
-  const enc = new TextEncoder(), parts = [], pos = [];
-  let len = 0;
-  const put = s => { const b = typeof s === 'string' ? enc.encode(s) : s; parts.push(b); len += b.length; };
-  const obj = (n, s) => { pos[n] = len; put(`${n} 0 obj\n${s}`); };
-  put('%PDF-1.4\n');
-  obj(1, '<</Type/Catalog/Pages 2 0 R>>\nendobj\n');
-  obj(2, '<</Type/Pages/Kids[3 0 R]/Count 1>>\nendobj\n');
-  obj(3, `<</Type/Page/Parent 2 0 R/MediaBox[0 0 ${W} ${h}]/Resources<</XObject<</I 4 0 R>>>>/Contents 5 0 R>>\nendobj\n`);
-  obj(4, `<</Type/XObject/Subtype/Image/Width ${W}/Height ${h}/ColorSpace/DeviceGray/BitsPerComponent 1/Length ${bits.length}>>\nstream\n`);
-  put(bits); put('\nendstream\nendobj\n');
-  const s = `q ${W} 0 0 ${h} 0 0 cm /I Do Q`;
-  obj(5, `<</Length ${s.length}>>\nstream\n${s}\nendstream\nendobj\n`);
-  const xref = len;
-  put(`xref\n0 6\n0000000000 65535 f \n${pos.slice(1).map(o => String(o).padStart(10, '0') + ' 00000 n \n').join('')}trailer\n<</Size 6/Root 1 0 R>>\nstartxref\n${xref}\n%%EOF\n`);
-  return new Blob(parts, { type: 'application/pdf' });
+/* ---------- Zustand ---------- */
+const FAHRT = ['linie', 'richtung', 'fahrzeug', 'halt'];
+const e = id => $('s-' + id).value.trim();
+const tage = (id, sonst) => { const n = Number(e(id)); return Number.isInteger(n) && n >= 1 && n <= 90 ? n : sonst; };
+const leer = () => ({ linie: '', richtung: '', fahrzeug: '', halt: '', einstieg: '', grund: '', ticket: '', eingezogen: 'Nein', bemerkung: '', ausweis: 'Personalausweis', nachname: '', vorname: '', geburt: '', strasse: '', plz: '', ort: '', betrag: e('betrag'), zahlung: WAHL.zahlung[0], gezahlt: '', teilart: 'Bar', druck: null });
+let D, schritt = 0, seite = 'erfassen', logo = null;
+let schicht = lies(dauer, 'schicht', null);
+const archiv = {}; // Nachdruck nur solange die App offen ist: enthält Personendaten
+
+const naechste = z => `${String(z.getFullYear()).slice(2)}-${String(lies(dauer, 'nr-pruef', 1)).padStart(6, '0')}`;
+function geld(d) {
+  const soll = cents(d.betrag) ?? 0;
+  const i = WAHL.zahlung.indexOf(d.zahlung);
+  const ist = i === 0 ? 0 : i === 3 ? cents(d.gezahlt) ?? 0 : soll;
+  return { soll, ist, rest: Math.max(0, soll - ist), art: i === 0 ? '' : i === 1 ? 'Bar' : i === 2 ? 'Karte' : d.teilart };
 }
 
 /* ---------- Belege ---------- */
-let logo = null, tab = 'test';
-const stand = {};      // Nummer und Zeitpunkt des laufenden Belegs, fest ab dem ersten Druck
-const nummer = art => load('nr-' + art, 1);
-const lauf = art => stand[art] || { nr: nummer(art), zeit: new Date() };
-let posten = [{ n: 1, name: 'Kaffee', preis: '2,80', mwst: 19 }, { n: 2, name: 'Brezel', preis: '1,20', mwst: 7 }];
-
 function kopf(r) {
   if (logo) r.logo(logo);
-  if ($('s-name').value) r.text($('s-name').value, { size: 34, bold: true, align: 'center' });
-  if ($('s-adr').value) r.text($('s-adr').value, { size: 25, align: 'center' });
-  r.gap(4);
+  if (e('name')) r.text(e('name'), { size: 34, bold: true, align: 'center' });
+  if (e('adr')) r.text(e('adr'), { size: 23, align: 'center' });
+  r.gap(6);
 }
-function fuss(r) { if ($('s-fuss').value) { r.gap(10); r.text($('s-fuss').value, { size: 25, align: 'center' }); } }
+const TEST = r => r.text('TEST – NICHT GÜLTIG', { bold: true, align: 'center' });
 
-const belege = {
-  test(r) {
-    const { zeit } = lauf('test');
-    r.stil('normal');
-    r.text('Testbeleg', { size: 40, bold: true, align: 'center' });
-    r.text(`${datum(zeit)}, ${uhr(zeit)} Uhr, Version ${VERSION}, ${$('format').value === 'pdf' ? 'PDF' : 'Bild'}`, { size: 23, align: 'center' });
-    r.text('Welche Schrift sieht am besten aus?', { size: 25, align: 'center' });
-    for (const [buchstabe, name, stil] of [['A', 'Fein', 'fein'], ['B', 'Normal', 'normal'], ['C', 'Kräftig', 'kraeftig']]) {
-      r.line();
-      r.stil(stil);
-      r.row(`${buchstabe}  ${name}`, 'Muster', { size: 32, bold: true });
-      r.gap(4);
-      r.row('Haltestelle', 'Königsplatz'); r.row('Datum', datum(zeit));
-      r.text('Kleine Schrift: Ä Ö Ü ä ö ü ß € § & @', { size: 23 });
-      r.row('Betrag', '60,00 €', { size: 36, bold: true });
-    }
-    r.stil('normal');
-    r.line();
-    r.qr('Testdruck erfolgreich: äöü € 60,00');
-    r.text('Ende des Testbelegs', { size: 23, align: 'center' });
-  },
-  pruef(r) {
-    const { nr, zeit } = lauf('pruef'), v = k => $('p-' + k).value.trim(), e = k => $('s-' + k).value.trim();
-    const id = `${String(zeit.getFullYear()).slice(2)}-${String(nr).padStart(6, '0')}`;
-    const betrag = cents(v('betrag')), geld = betrag === null ? '-' : euro(betrag), offen = v('zahl') === 'Offen';
-    const teil = t => { r.line(); r.text(t, { bold: true }); r.gap(2); };
-    const zeile = (t, w) => { if (w) r.row(t, w); };
-    kopf(r);
-    r.line();
-    r.text(offen ? 'Zahlungsaufforderung' : 'Quittung', { size: 36, bold: true, align: 'center' });
-    r.text('Erhöhtes Beförderungsentgelt', { align: 'center' });
-    r.text('TEST – NICHT GÜLTIG', { bold: true, align: 'center' });
-    r.gap(8);
-    r.row('Beleg-Nr.', id, { size: 32, bold: true });
-    r.text(v('ausf'), { size: 23 });
+const pruefbeleg = (d, { firma = false, zweit = false } = {}) => r => {
+  const zeit = d.druck ? new Date(d.druck.zeit) : new Date(), id = d.druck?.id || naechste(zeit), g = geld(d), offen = g.rest > 0;
+  const absatz = (t, o = {}) => { if (t) { r.text(t, { size: 25, ...o }); r.gap(16); } };
+  kopf(r);
+  r.line();
+  r.text(offen ? 'Zahlungsaufforderung' : 'Quittung', { size: 38, bold: true, align: 'center' });
+  r.text('zur Fahrausweisprüfung', { align: 'center' });
+  TEST(r);
+  r.gap(12);
+  r.text('Beleg-Nr.', { align: 'center' });
+  r.text(id, { size: 44, bold: true, align: 'center' });
+  r.text('Bitte bei Zahlungen und Rückfragen angeben', { size: 23, align: 'center' });
+  r.qr(`TEST ${id} | ${datum(zeit)} ${uhr(zeit)} | ${eur(g.rest)}`); // bewusst ohne Personendaten
+  r.text((firma ? 'Ausfertigung für das Unternehmen' : 'Ausfertigung für den Fahrgast') + (zweit ? ', Zweitschrift' : ''), { size: 23, align: 'center' });
+  r.line();
+  r.feld('Prüfer-Nr.', e('pruefer'));
+  r.feld('Ausweisart', d.ausweis);
+  r.feld('Name', d.nachname, { bold: true });
+  r.feld('Vorname', d.vorname, { bold: true });
+  r.feld('Geburtsdatum', d.geburt);
+  r.feld('Straße, Hausnr.', d.strasse);
+  r.feld('PLZ, Wohnort', [d.plz, d.ort].filter(Boolean).join(' '));
+  r.line();
+  r.feld('Datum', datum(zeit));
+  r.feld('Uhrzeit', uhr(zeit));
+  r.feld('Linie', d.linie);
+  r.feld('Richtung', d.richtung);
+  r.feld('Fahrzeug-Nr.', d.fahrzeug);
+  r.feld('Einstieg', d.einstieg);
+  r.feld('Kontrolle', d.halt);
+  r.line();
+  r.feld('Beanstandung', d.grund, { bold: true });
+  r.feld('Fahrausweis', d.ticket);
+  r.feld('Eingezogen', d.ticket && d.eingezogen);
+  r.feld('Bemerkung', d.bemerkung);
+  r.line();
+  r.row('Erhöhtes Beförderungsentgelt', eur(g.soll));
+  r.row(g.art ? `Zahlung (${g.art})` : 'Zahlung', eur(g.ist));
+  r.gap(6);
+  r.row('Zu zahlen', eur(g.rest), { size: 36, bold: true });
+  r.line();
 
-    teil('Feststellung');
-    r.row('Datum, Uhrzeit', `${datum(zeit)}, ${uhr(zeit)}`);
-    zeile('Linie', v('linie')); zeile('Richtung', v('richt')); zeile('Haltestelle', v('halt')); zeile('Fahrzeug', v('fzg'));
-    r.gap(4);
-    r.row('Grund', v('grund'), { bold: true });
-    zeile('Vorgelegt', v('ticket')); zeile('Bemerkung', v('bem'));
-
-    teil('Fahrgast');
-    r.row('Name', [v('vor'), v('nach')].filter(Boolean).join(' ') || '-');
-    zeile('Geboren am', v('geb'));
-    zeile('Anschrift', [v('str'), v('ort')].filter(Boolean).join('\n'));
-    r.row('Personalien', v('ausw'));
-
-    r.line();
-    r.row(offen ? 'Zu zahlen' : 'Bezahlt', geld, { size: 38, bold: true });
-    if (offen) {
-      r.row('Zahlbar bis', datum(new Date(zeit.getFullYear(), zeit.getMonth(), zeit.getDate() + frist())), { bold: true });
-      r.gap(8);
-      zeile('Empfänger', e('empf')); zeile('IBAN', e('iban')); r.row('Verwendungszweck', id);
-    } else r.row('Zahlungsart', v('zahl') === 'Bar bezahlt' ? 'Bar' : 'Karte');
-
-    if (v('grund') === 'Zeitkarte nicht dabei') {
-      teil('Zeitkarte nachreichen');
-      r.text('Weisen Sie innerhalb einer Woche ab dem Feststellungstag nach, dass Sie bei der Kontrolle eine gültige persönliche Zeitkarte hatten, ermäßigt sich der Betrag auf 7,00 €.', { size: 23 });
-    }
-    if (e('kontakt')) {
-      teil('Fragen oder Einspruch');
-      r.text(e('kontakt'), { size: 25 });
-      r.text('Bitte immer die Beleg-Nr. angeben.', { size: 23 });
-    }
-    if (v('ausf') !== 'Für den Fahrgast') {
-      r.gap(80);
-      r.line();
-      r.text('Unterschrift Fahrgast (Beleg erhalten)', { size: 23 });
-    }
-    r.line();
-    zeile('Prüfpersonal Nr.', v('nr'));
-    // Bewusst ohne Personendaten im QR-Code
-    r.qr(`TEST ${id} | ${datum(zeit)} ${uhr(zeit)} | ${geld}`);
-    if (e('dse')) r.text(e('dse'), { size: 23, align: 'center' });
-  },
-  bon(r) {
-    const { nr, zeit } = lauf('bon'), s = summe(), zahl = c => euro(c).replace(' €', ''), code = { 19: 'A', 7: 'B' };
-    kopf(r);
-    r.text('TESTBON', { bold: true, align: 'center' });
-    r.gap(8);
-    r.row(`Bon-Nr. ${String(nr).padStart(6, '0')}`, `${datum(zeit)}  ${uhr(zeit)}`, { size: 23 });
-    r.line();
-    r.row('Artikel', 'EUR', { size: 23 });
-    r.gap(4);
-    for (const p of posten) {
-      const c = cents(p.preis);
-      if (c === null || !(p.n > 0)) continue;
-      r.row(p.name || 'Artikel', `${zahl(p.n * c)} ${code[p.mwst]}`);
-      if (p.n > 1) r.text(`${p.n} x ${zahl(c)}`, { size: 23 });
-    }
-    r.line();
-    r.row('Summe EUR', zahl(s.total), { size: 38, bold: true });
-    r.gap(4);
-    const g = cents($('b-geg').value), bar = $('b-zahl').value === 'Bar';
-    if (bar && g !== null && g >= s.total) { r.row('Bar', zahl(g)); r.row('Rückgeld', zahl(g - s.total)); }
-    else r.row(bar ? 'Bar' : 'Kartenzahlung', zahl(s.total));
-    r.line();
-    const k = [0, 260, 410, W];
-    r.cols(['MwSt.', 'Netto', 'Steuer', 'Brutto'], k);
-    for (const satz of [19, 7]) if (s.brutto[satz]) {
-      const netto = Math.round(s.brutto[satz] * 100 / (100 + satz));
-      r.cols([`${code[satz]}  ${satz} %`, zahl(netto), zahl(s.brutto[satz] - netto), zahl(s.brutto[satz])], k);
-    }
-    r.line();
-    fuss(r);
-  },
-  text(r) {
-    if (logo) r.logo(logo);
-    if ($('x-titel').value) { r.text($('x-titel').value, { size: 44, bold: true, align: 'center' }); r.line(); }
-    r.text($('x-text').value, { size: 28 });
-    if ($('x-qr').value.trim()) r.qr($('x-qr').value.trim());
+  absatz('Sehr geehrter Fahrgast,');
+  absatz(`bei einer Kontrolle am ${datum(zeit)} ${d.grund === 'Zeitkarte vergessen' ? 'konnten Sie keinen gültigen Fahrausweis vorzeigen' : 'wurden Sie ohne gültigen Fahrausweis angetroffen'}. Nach ${e('grundlage')} ist deshalb ein erhöhtes Beförderungsentgelt von ${eur(g.soll)} zu zahlen.`);
+  if (g.ist) absatz(`Wir haben ${eur(g.ist)} erhalten (${g.art === 'Bar' ? 'Barzahlung' : 'Kartenzahlung'}).${offen ? '' : ' Der Betrag ist damit vollständig bezahlt.'}`, { bold: !offen });
+  if (offen) {
+    absatz(`Bitte überweisen Sie ${eur(g.rest)} auf dieses Konto:`);
+    const X = 164; // schmale Spalte, damit die IBAN in eine Zeile passt
+    r.feld('Kontoinhaber', e('empf'), { X }); r.feld('Bank', e('bank'), { X }); r.feld('IBAN', e('iban'), { X }); r.feld('BIC', e('bic'), { X });
+    r.gap(6);
+    r.row('Verwendungszweck', id, { bold: true });
+    r.gap(12);
+    absatz('Ohne die Beleg-Nr. können wir Ihre Zahlung nicht zuordnen.', { bold: true });
+    absatz(`Zahlbar bis ${datum(plusTage(zeit, tage('frist', 14)))} (${tage('frist', 14)} Tage ab dem Tag der Kontrolle).`, { bold: true });
+    absatz(e('verzug'));
   }
+  r.line();
+  r.text('Zeitkarte nachreichen', { bold: true });
+  absatz(`Hatten Sie bei der Kontrolle eine gültige persönliche Zeitkarte? Dann ermäßigt sich der Betrag auf 7,00 EUR, wenn Sie uns das innerhalb von ${tage('nachweis', 7)} Tagen ab dem Tag der Kontrolle nachweisen.`);
+  if (e('kontakt')) {
+    r.text('Einspruch und Fragen', { bold: true });
+    absatz('Bitte schreiben Sie uns und geben Sie dabei die Beleg-Nr. an:');
+    absatz(e('kontakt'));
+  }
+  if (e('recht')) { r.text('Rechtlicher Hinweis', { bold: true }); absatz(e('recht')); }
+  if (e('dse2')) { r.text('Datenschutz', { bold: true }); absatz(e('dse2')); }
+  if ($('s-fahrt').checked) absatz('Gültig als Fahrausweis bis Fahrtende', { bold: true, align: 'center' });
+  if (firma) { r.gap(90); r.line(); r.text('Unterschrift Fahrgast (Beleg erhalten)', { size: 23 }); }
+  r.line();
+  TEST(r);
+  r.text(`${id}, ${datum(zeit)} ${uhr(zeit)}`, { size: 23, align: 'center' });
 };
-// Zahlungsfrist in Tagen; ungültige Eingaben fängt fehler() vor dem Druck ab.
-const frist = () => { const n = Number($('s-frist').value); return Number.isInteger(n) && n >= 1 && n <= 90 ? n : 14; };
-function summe() {
-  const s = { total: 0, brutto: { 19: 0, 7: 0 } };
-  for (const p of posten) { const c = cents(p.preis); if (c !== null && p.n > 0) { s.total += p.n * c; s.brutto[p.mwst] += p.n * c; } }
-  return s;
+
+const stornobeleg = b => r => {
+  kopf(r); r.line();
+  r.text('Storno', { size: 38, bold: true, align: 'center' }); TEST(r); r.line();
+  r.feld('Beleg-Nr.', b.id, { bold: true }); r.feld('Erstellt', `${datum(new Date(b.zeit))}, ${uhr(new Date(b.zeit))}`);
+  r.feld('Storniert', `${datum(new Date(b.storno))}, ${uhr(new Date(b.storno))}`); r.feld('Prüfer-Nr.', e('pruefer')); r.feld('Betrag', eur(b.soll));
+  r.line();
+  r.text('Dieser Beleg wurde storniert. Aus ihm ist nichts zu zahlen.');
+  if (b.ist) { r.gap(10); r.text(`Bereits gezahlt: ${eur(b.ist)} (${b.art}). Die Erstattung klären Sie bitte mit dem Kundenservice.`); }
+};
+
+function werte(s) {
+  const gut = s.belege.filter(b => !b.storno), summe = a => gut.filter(b => b.art === a).reduce((n, b) => n + b.ist, 0);
+  return { zahl: gut.length, storno: s.belege.length - gut.length, bar: summe('Bar'), karte: summe('Karte'), offen: gut.reduce((n, b) => n + b.soll - b.ist, 0),
+    quote: s.kontrolliert && gut.length <= s.kontrolliert ? (gut.length / s.kontrolliert * 100).toFixed(1).replace('.', ',') + ' %' : '-' };
 }
-function fehler() {
-  if (tab === 'pruef' && cents($('p-betrag').value) === null) return 'Bitte einen gültigen Betrag eingeben, zum Beispiel 60,00.';
-  if (tab === 'pruef' && Number($('s-frist').value) !== frist()) return 'Bitte eine Zahlungsfrist von 1 bis 90 Tagen einstellen.';
-  if (tab === 'bon') {
-    if (!posten.length) return 'Bitte mindestens einen Artikel eintragen.';
-    if (posten.some(p => cents(p.preis) === null || !Number.isInteger(p.n) || p.n < 1)) return 'Bitte bei jedem Artikel Menge und Preis prüfen.';
-    const g = $('b-geg').value.trim();
-    if ($('b-zahl').value === 'Bar' && g && (cents(g) === null || cents(g) < summe().total)) return 'Der gegebene Betrag reicht nicht oder ist ungültig.';
+const schichtbericht = s => r => {
+  const w = werte(s), a = new Date(s.start), j = new Date();
+  kopf(r); r.line(); r.text('Schichtbericht', { size: 38, bold: true, align: 'center' }); r.line();
+  r.feld('Prüfer-Nr.', e('pruefer')); r.feld('Beginn', `${datum(a)}, ${uhr(a)}`); r.feld('Gedruckt', `${datum(j)}, ${uhr(j)}`);
+  r.line();
+  r.row('Kontrollierte Fahrgäste', String(s.kontrolliert)); r.row('Beanstandungen', String(w.zahl)); r.row('Quote', w.quote); r.row('Stornos', String(w.storno));
+  r.line();
+  r.row('Bar kassiert', eur(w.bar), { size: 32, bold: true }); r.row('Mit Karte', eur(w.karte)); r.row('Noch offen', eur(w.offen));
+  if (s.belege.length) {
+    r.line();
+    for (const b of s.belege) { r.row(`${b.id}  ${uhr(new Date(b.zeit))}`, b.storno ? 'Storno' : eur(b.soll), { size: 25 }); r.text([b.linie && `Linie ${b.linie}`, b.grund].filter(Boolean).join(', '), { size: 23 }); r.gap(6); }
   }
-  return '';
-}
+  r.gap(90); r.line(); r.text('Unterschrift Prüfer', { size: 23 });
+};
 
-/* ---------- Oberfläche ---------- */
+const testbeleg = r => {
+  const j = new Date();
+  r.text('Testbeleg', { size: 40, bold: true, align: 'center' });
+  r.text(`${datum(j)}, ${uhr(j)} Uhr, Version ${VERSION}`, { size: 23, align: 'center' });
+  for (const [n, s] of [['Fein', 'fein'], ['Normal', 'normal'], ['Kräftig', 'kraeftig']]) {
+    r.line(); r.stil(s);
+    r.text(n, { size: 32, bold: true }); r.feld('Haltestelle', 'Königsplatz'); r.text('Kleine Schrift: Ä Ö Ü ä ö ü ß € § & @', { size: 23 }); r.row('Zu zahlen', '60,00 EUR', { size: 36, bold: true });
+  }
+  r.stil('normal'); r.line(); r.qr('Testdruck erfolgreich: äöü €');
+};
+
+/* ---------- Drucken über das Teilen-Menü ---------- */
 const status = s => { $('status').textContent = s; };
-let timer;
+// Alles vor navigator.share läuft ohne Warten: Safari erlaubt Teilen nur direkt nach dem Tippen.
+async function drucken(bau, name) {
+  let datei;
+  try {
+    const c = render(bau), pdf = $('format').value === 'pdf';
+    datei = new File([pdf ? pdfBytes(c) : pngBytes(c)], `${name}.${pdf ? 'pdf' : 'png'}`, { type: pdf ? 'application/pdf' : 'image/png' });
+  } catch { status('Der Beleg lässt sich nicht erzeugen.'); return false; }
+  if (navigator.canShare?.({ files: [datei] })) {
+    try { await navigator.share({ files: [datei] }); status(''); return true; }
+    catch (f) { status(f.name === 'AbortError' ? 'Druck abgebrochen.' : 'Übergabe hat nicht geklappt: ' + f.message); return false; }
+  }
+  const a = document.createElement('a'); a.href = URL.createObjectURL(datei); a.download = datei.name; a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 60000);
+  status('Dieser Browser kann nicht teilen. Der Beleg wurde als Datei gespeichert.');
+  return true;
+}
+function fragen(titel, text, ja) {
+  $('fr-titel').textContent = titel; $('fr-text').textContent = text; $('fr-ja').textContent = ja;
+  $('frage').showModal();
+  return new Promise(ok => {
+    const ende = w => { $('frage').onclose = null; if ($('frage').open) $('frage').close(); ok(w); };
+    $('fr-ja').onclick = () => ende(true); $('fr-nein').onclick = () => ende(false); $('frage').onclose = () => ok(false);
+  });
+}
+
+/* ---------- Erfassen ---------- */
+const sichern = () => merk(kurz, 'entwurf', { D, schritt });
+function pruefen() {
+  if (!D.grund) return [1, 'Bitte einen Beanstandungsgrund wählen.'];
+  if (!D.nachname.trim() || !D.vorname.trim()) return [2, 'Bitte Vor- und Nachnamen eintragen.'];
+  if (!geburtstag(D.geburt)) return [2, 'Bitte ein gültiges Geburtsdatum eintragen.'];
+  if (!D.strasse.trim() || !D.ort.trim()) return [2, 'Bitte die Anschrift eintragen.'];
+  if (!cents(D.betrag)) return [3, 'Bitte einen gültigen Betrag eintragen.'];
+  if (D.zahlung === WAHL.zahlung[3]) { const t = cents(D.gezahlt); if (!t || t >= cents(D.betrag)) return [3, 'Der Teilbetrag muss größer als 0 und kleiner als der Gesamtbetrag sein.']; }
+  return null;
+}
+const fertigBis = () => [!!(D.linie && D.halt), !!D.grund, !!(D.nachname && D.vorname && geburtstag(D.geburt) && D.strasse && D.ort), !!cents(D.betrag), !!D.druck];
+
+function auswahlZeigen() {
+  alle('[data-c] button').forEach(b => b.setAttribute('aria-pressed', D[b.parentNode.dataset.c] === b.dataset.w));
+  $('teil').hidden = D.zahlung !== WAHL.zahlung[3];
+  $('rest').textContent = eur(geld(D).rest);
+  const g = geburtstag(D.geburt), a = g && alter(g, new Date());
+  $('alter').textContent = D.geburt.length === 10 && !g ? 'Dieses Datum gibt es nicht.' : g ? a < 14 ? `${a} Jahre alt. Kind: bitte Vorgaben des Unternehmens beachten.` : a < 18 ? `${a} Jahre alt, minderjährig.` : `${a} Jahre alt` : '';
+  const f = fertigBis();
+  alle('#schritte button').forEach((b, i) => { b.classList.toggle('ok', f[i]); i === schritt ? b.setAttribute('aria-current', 'step') : b.removeAttribute('aria-current'); });
+}
+function zuletztZeigen() {
+  const z = lies(dauer, 'zuletzt', {});
+  alle('[data-zuletzt]').forEach(k => { k.innerHTML = (z[k.dataset.zuletzt] || []).map(w => `<button type="button" data-w="${esc(w)}">${esc(w)}</button>`).join(''); });
+}
+function felderZeigen() { alle('[data-d]').forEach(i => { i.value = D[i.dataset.d]; }); auswahlZeigen(); }
+function gehe(n) {
+  if (D.druck && n !== 4) { status('Der Beleg ist gedruckt. Zum Ändern bitte „Stornieren und korrigieren“.'); n = 4; } else status('');
+  schritt = n; sichern(); zeigen(); scrollTo(0, 0);
+}
 function zeigen() {
-  clearTimeout(timer);
-  try { $('bild').src = render(belege[tab]).toDataURL('image/png'); }
-  catch (e) { status('Der Beleg lässt sich nicht darstellen. Ist der Text für den QR-Code zu lang?'); }
+  alle('[data-seite]').forEach(s => { s.hidden = s.dataset.seite !== seite; });
+  alle('#tabs button').forEach(b => b.dataset.t === seite ? b.setAttribute('aria-current', 'page') : b.removeAttribute('aria-current'));
+  $('aktion').hidden = seite !== 'erfassen';
+  if (seite === 'erfassen') {
+    alle('[data-schritt]').forEach(s => { s.hidden = +s.dataset.schritt !== schritt; });
+    $('zurueck').hidden = schritt === 0 || !!D.druck;
+    $('aktion').classList.toggle('eins', $('zurueck').hidden);
+    $('weiter').textContent = D.druck ? 'Nächster Fahrgast' : schritt === 4 ? 'Beleg drucken' : schritt === 3 ? 'Beleg ansehen' : 'Weiter';
+    $('e-nr').textContent = D.druck?.id || naechste(new Date());
+    $('fertig').hidden = !D.druck;
+    if (D.druck) $('fertig-text').textContent = `Beleg ${D.druck.id} wurde übergeben.`;
+    auswahlZeigen(); zuletztZeigen();
+    if (schritt === 4) $('bild').src = render(pruefbeleg(D)).toDataURL('image/png');
+  }
+  if (seite === 'schicht') schichtZeigen();
 }
-const bald = () => { status(''); clearTimeout(timer); timer = setTimeout(zeigen, 200); };
+function neuerFahrgast() {
+  const alt = D; D = leer();
+  FAHRT.forEach(k => { D[k] = alt[k]; });
+  schritt = D.linie && D.halt ? 1 : 0;
+  sichern(); felderZeigen(); status(''); zeigen(); scrollTo(0, 0);
+}
+function zuletztMerken() {
+  const z = lies(dauer, 'zuletzt', {});
+  for (const k of ['linie', 'richtung', 'halt']) if (D[k].trim()) z[k] = [D[k].trim(), ...(z[k] || []).filter(w => w !== D[k].trim())].slice(0, 6);
+  merk(dauer, 'zuletzt', z);
+}
 
-function wechseln(t) {
-  tab = t;
-  all('[data-view]').forEach(e => { e.hidden = e.dataset.view !== t; });
-  all('[data-tab]').forEach(b => b.dataset.tab === t ? b.setAttribute('aria-current', 'page') : b.removeAttribute('aria-current'));
-  $('drucken').textContent = t === 'test' ? 'Testbeleg drucken' : 'Drucken';
-  status(''); zeigen(); scrollTo(0, 0);
+alle('[data-c]').forEach(k => { k.innerHTML = WAHL[k.dataset.c].map(w => `<button type="button" data-w="${esc(w)}">${esc(w)}</button>`).join(''); });
+document.addEventListener('click', ev => {
+  const b = ev.target.closest('[data-w]'); if (!b || D.druck) return;
+  const k = b.parentNode.dataset.c || b.parentNode.dataset.zuletzt;
+  D[k] = b.dataset.w; const feld = $('d-' + k); if (feld) feld.value = D[k];
+  status(''); sichern(); auswahlZeigen();
+});
+alle('[data-d]').forEach(i => i.addEventListener('input', ev => {
+  if (i.id === 'd-geburt' && !/^delete/.test(ev.inputType || '')) {
+    const z = i.value.replace(/\D/g, '').slice(0, 8);
+    i.value = z.length > 4 ? `${z.slice(0, 2)}.${z.slice(2, 4)}.${z.slice(4)}` : z.length > 2 ? `${z.slice(0, 2)}.${z.slice(2)}` : z;
+  }
+  D[i.dataset.d] = i.value; status(''); sichern(); auswahlZeigen();
+}));
+// Eingabetaste springt ins nächste Feld
+alle('input[data-d]').forEach(i => i.addEventListener('keydown', ev => {
+  if (ev.key !== 'Enter') return; ev.preventDefault();
+  const f = alle(`[data-schritt="${schritt}"] input`).filter(x => x.offsetParent), n = f[f.indexOf(i) + 1];
+  n ? n.focus() : i.blur();
+}));
+alle('#schritte button').forEach(b => { b.onclick = () => gehe(+b.dataset.s); });
+$('zurueck').onclick = () => gehe(schritt - 1);
+$('weiter').onclick = async () => {
+  if (D.druck) return neuerFahrgast();
+  if (schritt < 4) return gehe(schritt + 1);
+  const f = pruefen();
+  if (f) { gehe(f[0]); return status(f[1]); }
+  const zeit = new Date();
+  D.druck = { id: naechste(zeit), zeit: zeit.getTime() };
+  if (!await drucken(pruefbeleg(D), 'beleg-' + D.druck.id)) { D.druck = null; return; }
+  merk(dauer, 'nr-pruef', lies(dauer, 'nr-pruef', 1) + 1);
+  if (!schicht) schicht = { start: zeit.getTime(), kontrolliert: 0, belege: [] };
+  const g = geld(D);
+  schicht.belege.unshift({ id: D.druck.id, zeit: D.druck.zeit, linie: D.linie, grund: D.grund, soll: g.soll, ist: g.ist, art: g.art, storno: 0 }); // ohne Personendaten
+  merk(dauer, 'schicht', schicht);
+  archiv[D.druck.id] = JSON.parse(JSON.stringify(D));
+  zuletztMerken(); sichern(); zeigen(); scrollTo(0, 0);
+};
+$('firma').onclick = () => drucken(pruefbeleg(D, { firma: true }), `beleg-${D.druck.id}-unternehmen`);
+$('nochmal').onclick = () => drucken(pruefbeleg(D, { zweit: true }), `beleg-${D.druck.id}-zweitschrift`);
+$('korrigieren').onclick = async () => {
+  if (!await stornieren(D.druck.id)) return;
+  D.druck = null; schritt = 0; sichern(); zeigen(); scrollTo(0, 0);
+  status('Storniert. Angaben ändern und neu drucken, der Beleg bekommt eine neue Nummer.');
+};
+async function stornieren(id) {
+  if (!await fragen(`Beleg ${id} stornieren?`, 'Die Nummer bleibt vergeben und erscheint als Storno im Schichtbericht.', 'Stornieren')) return false;
+  const b = schicht?.belege.find(x => x.id === id);
+  if (b) { b.storno = Date.now(); merk(dauer, 'schicht', schicht); }
+  delete archiv[id];
+  return true;
 }
-all('[data-tab]').forEach(b => { b.onclick = () => wechseln(b.dataset.tab); });
 
-function postenZeigen() {
-  $('posten').innerHTML = posten.map((p, i) => `<div class="posten" data-i="${i}">
-    <input id="m${i}" data-k="n" inputmode="numeric" aria-label="Menge"><input id="a${i}" data-k="name" aria-label="Artikel" placeholder="Artikel">
-    <button type="button" aria-label="Artikel entfernen">×</button>
-    <div class="unten"><input id="e${i}" data-k="preis" inputmode="decimal" aria-label="Einzelpreis in Euro" placeholder="Preis, z. B. 2,50">
-    <select id="u${i}" data-k="mwst" aria-label="Mehrwertsteuer"><option value="19">19 % MwSt.</option><option value="7">7 % MwSt.</option></select></div></div>`).join('');
-  all('.posten [data-k]').forEach(e => { e.value = posten[e.closest('.posten').dataset.i][e.dataset.k]; });
+/* ---------- Schicht ---------- */
+function schichtZeigen() {
+  $('sch-start').hidden = !!schicht; $('sch-aktiv').hidden = !schicht;
+  $('sch-pruefer').value = $('s-pruefer').value;
+  $('sch-seit').textContent = schicht ? `seit ${uhr(new Date(schicht.start))}` : '';
+  if (!schicht) return;
+  const w = werte(schicht);
+  $('z-zahl').textContent = schicht.kontrolliert;
+  $('werte').innerHTML = [['Beanstandungen', w.zahl], ['Quote', w.quote], ['Bar kassiert', eur(w.bar)], ['Mit Karte', eur(w.karte)]].map(([a, b]) => `<div><dt>${a}</dt><dd>${b}</dd></div>`).join('');
+  $('liste').innerHTML = schicht.belege.map(b => `<div class="karte${b.storno ? ' storno' : ''}"><p class="oben"><span>${b.id}</span><span>${eur(b.soll)}</span></p>
+    <p class="klein">${uhr(new Date(b.zeit))}${b.linie ? `, Linie ${esc(b.linie)}` : ''}, ${esc(b.grund)}<br>${b.storno ? 'Storniert' : b.ist >= b.soll ? 'Bezahlt' : b.ist ? `${eur(b.ist)} gezahlt` : 'Offen'}</p>
+    <div class="knopf">${b.storno ? `<button type="button" class="zweit" data-a="sdruck" data-id="${b.id}">Stornobeleg drucken</button>` : `${archiv[b.id] ? `<button type="button" class="zweit" data-a="nach" data-id="${b.id}">Nachdruck</button>` : ''}<button type="button" class="zweit rot" data-a="storno" data-id="${b.id}">Stornieren</button>`}</div></div>`).join('') || '<p class="hinweis">Noch keine Belege in dieser Schicht.</p>';
 }
-$('posten').addEventListener('input', e => {
-  const k = e.target.dataset.k, p = posten[e.target.closest('.posten').dataset.i];
-  p[k] = k === 'n' || k === 'mwst' ? Number(e.target.value) : e.target.value;
-});
-$('posten').addEventListener('click', e => {
-  if (e.target.tagName !== 'BUTTON') return;
-  posten.splice(e.target.closest('.posten').dataset.i, 1); postenZeigen(); bald();
-});
-$('plus').onclick = () => { posten.push({ n: 1, name: '', preis: '', mwst: 19 }); postenZeigen(); $('a' + (posten.length - 1)).focus(); bald(); };
-all('[data-neu]').forEach(b => {
-  b.onclick = () => {
-    const art = b.dataset.neu;
-    delete stand[art];
-    if (art === 'pruef') {
-      // Angaben zur Fahrt bleiben stehen, Personendaten werden gelöscht.
-      const bleibt = ['p-nr', 'p-linie', 'p-richt', 'p-fzg', 'p-halt'].map(i => [i, $(i).value]);
-      $('f-pruef').reset();
-      bleibt.forEach(([i, w]) => { $(i).value = w; });
-    }
-    else { posten = [{ n: 1, name: '', preis: '', mwst: 19 }]; $('b-geg').value = ''; postenZeigen(); }
-    bald(); scrollTo(0, 0);
-  };
-});
-$('f-pruef').onsubmit = e => e.preventDefault();
-document.addEventListener('input', bald);
+$('liste').onclick = async ev => {
+  const b = ev.target.closest('[data-a]'); if (!b) return;
+  const { a, id } = b.dataset;
+  if (a === 'nach') return drucken(pruefbeleg(archiv[id], { zweit: true }), `beleg-${id}-zweitschrift`);
+  if (a === 'sdruck') return drucken(stornobeleg(schicht.belege.find(x => x.id === id)), `storno-${id}`);
+  if (await stornieren(id)) { if (D.druck?.id === id) neuerFahrgast(); schichtZeigen(); }
+};
+$('beginnen').onclick = () => {
+  $('s-pruefer').value = $('sch-pruefer').value.trim(); merk(dauer, 's-pruefer', $('s-pruefer').value);
+  schicht = { start: Date.now(), kontrolliert: 0, belege: [] }; merk(dauer, 'schicht', schicht); schichtZeigen();
+};
+alle('[data-z]').forEach(b => { b.onclick = () => { schicht.kontrolliert = Math.max(0, schicht.kontrolliert + Number(b.dataset.z)); merk(dauer, 'schicht', schicht); schichtZeigen(); }; });
+$('bericht').onclick = () => drucken(schichtbericht(schicht), 'schichtbericht');
+$('beenden').onclick = async () => {
+  if (!await fragen('Schicht beenden?', 'Zähler und Belegliste werden gelöscht. Hast du den Schichtbericht schon gedruckt?', 'Schicht beenden')) return;
+  schicht = null; merk(dauer, 'schicht', null); Object.keys(archiv).forEach(k => delete archiv[k]);
+  if (D.druck) neuerFahrgast();
+  schichtZeigen(); scrollTo(0, 0);
+};
 
-// Einstellungen merken, niemals Personendaten
-for (const id of ['s-name', 's-adr', 's-fuss', 's-empf', 's-iban', 's-frist', 's-kontakt', 's-dse', 'format', 'kraft']) {
-  const key = { format: 'format-v2', kraft: 'kraft-v3' }[id] || id; // alte Auswahl aus früheren Versionen verwerfen
-  $(id).value = load(key, $(id).value);
-  $(id).addEventListener('input', () => save(key, $(id).value));
+/* ---------- Einstellungen ---------- */
+for (const id of ['s-pruefer', 's-name', 's-adr', 's-betrag', 's-frist', 's-nachweis', 's-empf', 's-bank', 's-iban', 's-bic', 's-grundlage', 's-verzug', 's-recht', 's-dse2', 's-kontakt', 'format', 'kraft']) {
+  const k = { format: 'format-v2', kraft: 'kraft-v3' }[id] || id;
+  $(id).value = lies(dauer, k, $(id).value);
+  $(id).addEventListener('input', () => { merk(dauer, k, $(id).value); if (id === 's-betrag' && !D.druck) { D.betrag = $(id).value; sichern(); felderZeigen(); } });
 }
+for (const [id, s] of [['s-frist', 14], ['s-nachweis', 7]]) $(id).addEventListener('change', () => { if (Number(e(id.slice(2))) !== tage(id.slice(2), s)) { $(id).value = s; merk(dauer, id, String(s)); status(`Erlaubt sind 1 bis 90 Tage. Zurückgesetzt auf ${s}.`); } });
+$('s-fahrt').checked = lies(dauer, 's-fahrt', false);
+$('s-fahrt').onchange = () => merk(dauer, 's-fahrt', $('s-fahrt').checked);
+$('testdruck').onclick = () => drucken(testbeleg, 'testbeleg');
+$('version').textContent = `Prüfdienst, Version ${VERSION}. Alle Belege sind als Test gekennzeichnet.`;
 function logoLaden(url) {
   const i = new Image();
-  i.onload = () => { logo = i; $('logo-weg').hidden = false; bald(); };
-  i.onerror = () => status('Dieses Bild lässt sich nicht öffnen.');
+  i.onload = () => { logo = i; $('logo-weg').hidden = false; zeigen(); };
   i.src = url;
 }
-$('s-logo').onchange = e => {
-  const f = e.target.files[0];
-  if (!f) return;
+$('s-logo').onchange = ev => {
+  const f = ev.target.files[0]; if (!f) return;
   const url = URL.createObjectURL(f), i = new Image();
   i.onload = () => {
     const k = Math.min(1, 400 / i.width, 200 / i.height), c = document.createElement('canvas');
     c.width = Math.max(1, Math.round(i.width * k)); c.height = Math.max(1, Math.round(i.height * k));
     c.getContext('2d').drawImage(i, 0, 0, c.width, c.height);
-    const d = c.toDataURL('image/png');
-    save('logo', d); logoLaden(d); URL.revokeObjectURL(url);
+    const d = c.toDataURL('image/png'); merk(dauer, 'logo', d); logoLaden(d); URL.revokeObjectURL(url); status('Logo gespeichert.');
   };
   i.onerror = () => status('Dieses Bild lässt sich nicht öffnen.');
   i.src = url;
 };
-$('logo-weg').onclick = () => { logo = null; save('logo', null); $('s-logo').value = ''; $('logo-weg').hidden = true; bald(); };
-if (load('logo', null)) logoLaden(load('logo', null));
+$('logo-weg').onclick = () => { logo = null; merk(dauer, 'logo', null); $('s-logo').value = ''; $('logo-weg').hidden = true; };
 
-/* ---------- Drucken ---------- */
-$('drucken').onclick = async () => {
-  const f = fehler();
-  if (f) return status(f);
-  const art = tab, neu = !stand[art];
-  if (neu) stand[art] = lauf(art);
-  let datei;
-  try {
-    // Ohne Warten erzeugen: Safari erlaubt das Teilen nur direkt nach dem Fingertipp.
-    const c = render(belege[art]), pdf = $('format').value === 'pdf';
-    $('bild').src = c.toDataURL('image/png');
-    datei = new File([pdf ? pdfBytes(c) : pngBytes(c)], `beleg-${art}.${pdf ? 'pdf' : 'png'}`, { type: pdf ? 'application/pdf' : 'image/png' });
-  } catch (e) { if (neu) delete stand[art]; return status('Der Beleg lässt sich nicht erzeugen. Ist der Text für den QR-Code zu lang?'); }
-  const fertig = () => { if (neu && (art === 'pruef' || art === 'bon')) save('nr-' + art, stand[art].nr + 1); if (art === 'test' || art === 'text') delete stand[art]; };
-  if (navigator.canShare?.({ files: [datei] })) {
-    try { await navigator.share({ files: [datei] }); fertig(); status('Beleg übergeben. Kommt nichts aus dem Drucker, stell links das andere Format ein.'); }
-    catch (e) { if (neu) delete stand[art]; status(e.name === 'AbortError' ? 'Teilen abgebrochen.' : 'Teilen hat nicht geklappt: ' + e.message); }
-  } else {
-    const a = document.createElement('a'); a.href = URL.createObjectURL(datei); a.download = datei.name; a.click();
-    setTimeout(() => URL.revokeObjectURL(a.href), 60000);
-    fertig(); status('Dieser Browser kann nicht teilen. Der Beleg wurde als Datei gespeichert.');
-  }
-};
-
-/* ---------- Testergebnis ---------- */
-const fragen = ['Schrift ist scharf und dunkel', 'Rand ist vollständig', 'Unten ist nichts abgeschnitten', 'QR-Code lässt sich scannen'];
-const antwort = {};
-$('fragen').innerHTML = fragen.map((f, i) => `<div class="frage" role="group" aria-label="${f}"><span>${f}</span><button type="button" data-f="${i}" aria-pressed="false">Ja</button><button type="button" data-f="${i}" aria-pressed="false">Nein</button></div>`).join('');
-$('fragen').onclick = e => {
-  const b = e.target.closest('button'); if (!b) return;
-  antwort[b.dataset.f] = b.textContent;
-  b.parentNode.querySelectorAll('button').forEach(o => o.setAttribute('aria-pressed', o === b));
-};
-$('kopieren').onclick = async () => {
-  const t = [`Testdruck Bixolon, Version ${VERSION}`, ...fragen.map((f, i) => `${f}: ${antwort[i] || 'offen'}`), `Format: ${$('format').value.toUpperCase()}, ${$('kraft').selectedOptions[0].text}`, `Beste Schrift und Notiz: ${$('t-notiz').value || '-'}`, `Gerät: ${navigator.userAgent}`].join('\n');
-  try { await navigator.clipboard.writeText(t); $('kopiert').textContent = 'Kopiert. Füge es im Chat mit Claude ein.'; }
-  catch { $('ergebnis').value = t; $('ergebnis').hidden = false; $('ergebnis').select(); $('kopiert').textContent = 'Bitte den Text unten markieren und kopieren.'; }
-};
-
-postenZeigen();
-wechseln('test');
+/* ---------- Start ---------- */
+alle('#tabs button').forEach(b => { b.onclick = () => { seite = b.dataset.t; status(''); zeigen(); scrollTo(0, 0); }; });
+const alt = lies(kurz, 'entwurf', null);
+D = { ...leer(), ...alt?.D }; schritt = alt?.schritt || 0;
+if (D.druck) archiv[D.druck.id] = JSON.parse(JSON.stringify(D));
+felderZeigen(); zeigen();
+if (lies(dauer, 'logo', null)) logoLaden(lies(dauer, 'logo', null));
 if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
 }

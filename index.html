@@ -2,144 +2,172 @@
 <html lang="de">
 <head>
 <meta charset="utf-8">
-<title>Belegdruck</title>
+<title>Prüfdienst</title>
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="robots" content="noindex">
-<meta name="theme-color" content="#ffd400">
-<meta name="apple-mobile-web-app-title" content="Belegdruck">
+<meta name="format-detection" content="telephone=no">
+<meta name="theme-color" content="#f3f2ee" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#12120f" media="(prefers-color-scheme: dark)">
+<meta name="apple-mobile-web-app-title" content="Prüfdienst">
 <link rel="apple-touch-icon" href="icon-180.png">
 <link rel="icon" href="icon-180.png">
 <link rel="manifest" href="manifest.webmanifest">
-<link rel="stylesheet" href="style.css?v=4">
+<link rel="stylesheet" href="style.css?v=5">
 </head>
 <body>
-<header>
-  <h1>Belegdruck</h1>
-  <nav aria-label="Belegart">
-    <button type="button" data-tab="test">Test</button>
-    <button type="button" data-tab="pruef">Prüfbeleg</button>
-    <button type="button" data-tab="bon">Kassenbon</button>
-    <button type="button" data-tab="text">Freitext</button>
-  </nav>
-</header>
-
 <main>
-<div class="form">
-  <section data-view="test">
-    <h2>Testbeleg drucken (Version 4)</h2>
-    <ol>
-      <li>Drucker einschalten und in den iPhone-Einstellungen unter Bluetooth koppeln.</li>
-      <li>Unten auf „Drucken“ tippen und im Menü mPrint wählen.</li>
-      <li>Schrift A, B oder C aussuchen und unten unter „Einstellungen“ einstellen.</li>
-    </ol>
-    <h3>Was ist herausgekommen?</h3>
-    <div id="fragen"></div>
-    <label>Beste Schrift (A, B oder C) und Bemerkung<input id="t-notiz" autocomplete="off"></label>
-    <button type="button" class="second" id="kopieren">Ergebnis kopieren</button>
-    <p id="kopiert" role="status"></p>
-    <textarea id="ergebnis" readonly hidden rows="8" aria-label="Testergebnis zum Kopieren"></textarea>
-  </section>
 
-  <section data-view="pruef" hidden>
-    <h2>Prüfbeleg</h2>
-    <form id="f-pruef" autocomplete="off">
-      <h3>Fahrt</h3>
-      <div class="two">
-        <label>Linie<input id="p-linie"></label>
-        <label>Fahrzeug-Nr.<input id="p-fzg"></label>
-      </div>
-      <label>Richtung<input id="p-richt"></label>
-      <label>Haltestelle<input id="p-halt"></label>
-      <h3>Feststellung</h3>
-      <label>Grund<select id="p-grund">
-        <option>Kein Fahrausweis</option>
-        <option>Fahrausweis nicht entwertet</option>
-        <option>Fahrausweis ungültig</option>
-        <option>Fahrausweis abgelaufen</option>
-        <option>Falscher Geltungsbereich</option>
-        <option>Zeitkarte nicht dabei</option>
-        <option>Sonstiges</option>
-      </select></label>
-      <label>Vorgelegter Fahrausweis (freiwillig)<input id="p-ticket" placeholder="z. B. Einzelfahrt Zone A"></label>
-      <label>Bemerkung (freiwillig)<textarea id="p-bem" rows="2"></textarea></label>
-      <h3>Fahrgast</h3>
-      <div class="two">
-        <label>Vorname<input id="p-vor" autocapitalize="words"></label>
-        <label>Nachname<input id="p-nach" autocapitalize="words"></label>
-      </div>
-      <label>Geburtsdatum<input id="p-geb" inputmode="text" placeholder="TT.MM.JJJJ"></label>
-      <label>Straße und Hausnummer<input id="p-str"></label>
-      <label>PLZ und Ort<input id="p-ort"></label>
-      <label>Personalien geprüft mit<select id="p-ausw">
-        <option>Personalausweis</option><option>Reisepass</option><option>Aufenthaltstitel</option><option>Führerschein</option><option>Eigene Angaben</option><option>Polizei</option>
-      </select></label>
-      <h3>Zahlung</h3>
-      <div class="two">
-        <label>Betrag in Euro<input id="p-betrag" inputmode="decimal" value="60,00"></label>
-        <label>Status<select id="p-zahl"><option>Offen</option><option>Bar bezahlt</option><option>Mit Karte bezahlt</option></select></label>
-      </div>
-      <div class="two">
-        <label>Prüfpersonal-Nr.<input id="p-nr"></label>
-        <label>Ausfertigung<select id="p-ausf"><option>Für den Fahrgast</option><option>Für das Unternehmen</option></select></label>
-      </div>
-    </form>
-    <p class="hint">Die Ausfertigung „Für das Unternehmen“ hat ein Unterschriftsfeld und behält dieselbe Belegnummer. Personendaten speichert die App nicht.</p>
-    <button type="button" class="second" data-neu="pruef">Neuer Beleg</button>
-  </section>
+<section data-seite="erfassen">
+  <header><h1>Erfassen</h1><b id="e-nr"></b></header>
+  <nav id="schritte" aria-label="Schritte">
+    <button type="button" data-s="0">Fahrt</button><button type="button" data-s="1">Grund</button><button type="button" data-s="2">Person</button><button type="button" data-s="3">Zahlung</button><button type="button" data-s="4">Beleg</button>
+  </nav>
 
-  <section data-view="bon" hidden>
-    <h2>Kassenbon</h2>
-    <div id="posten"></div>
-    <button type="button" class="second" id="plus">Artikel hinzufügen</button>
-    <div class="two">
-      <label>Zahlung<select id="b-zahl"><option>Bar</option><option>Karte</option></select></label>
-      <label>Gegeben in Euro<input id="b-geg" inputmode="decimal" placeholder="z. B. 20,00"></label>
+  <div data-schritt="0">
+    <div class="karte">
+      <label>Linie<input data-d="linie" id="d-linie" autocomplete="off" autocapitalize="characters"></label>
+      <div class="chips" data-zuletzt="linie"></div>
+      <label>Richtung<input data-d="richtung" id="d-richtung" autocomplete="off"></label>
+      <div class="chips" data-zuletzt="richtung"></div>
+      <label>Fahrzeug-Nr.<input data-d="fahrzeug" id="d-fahrzeug" autocomplete="off" inputmode="numeric"></label>
     </div>
-    <button type="button" class="second" data-neu="bon">Neuer Bon</button>
-  </section>
+    <div class="karte">
+      <label>Kontrollhaltestelle<input data-d="halt" id="d-halt" autocomplete="off"></label>
+      <div class="chips" data-zuletzt="halt"></div>
+      <label>Einstiegshaltestelle<input data-d="einstieg" id="d-einstieg" autocomplete="off"></label>
+    </div>
+    <p class="hinweis">Die Fahrt bleibt für den nächsten Beleg stehen.</p>
+  </div>
 
-  <section data-view="text" hidden>
-    <h2>Freitext</h2>
-    <label>Überschrift<input id="x-titel" value="Notiz"></label>
-    <label>Text<textarea id="x-text" rows="6">Hier kann alles stehen: Einkaufszettel, Gutschein, Aushang.</textarea></label>
-    <label>Inhalt für QR-Code (freiwillig)<input id="x-qr" autocapitalize="off" placeholder="Link oder Text"></label>
-  </section>
+  <div data-schritt="1" hidden>
+    <h2>Beanstandungsgrund</h2>
+    <div class="wahl" data-c="grund"></div>
+    <div class="karte">
+      <label>Vorgelegter Fahrausweis<input data-d="ticket" id="d-ticket" autocomplete="off" placeholder="z. B. SchülerTicket"></label>
+      <p class="name">Fahrausweis eingezogen</p>
+      <div class="seg" data-c="eingezogen"></div>
+      <label>Bemerkung<textarea data-d="bemerkung" id="d-bemerkung" rows="2"></textarea></label>
+    </div>
+  </div>
 
-  <details>
-    <summary>Einstellungen</summary>
-    <label>Schrift<select id="kraft"><option value="fein">A Fein</option><option value="normal" selected>B Normal</option><option value="kraeftig">C Kräftig</option></select></label>
+  <div data-schritt="2" hidden>
+    <h2>Ausgewiesen mit</h2>
+    <div class="chips" data-c="ausweis"></div>
+    <div class="karte">
+      <label>Nachname<input data-d="nachname" id="d-nachname" autocomplete="off" autocorrect="off" autocapitalize="words"></label>
+      <label>Vorname<input data-d="vorname" id="d-vorname" autocomplete="off" autocorrect="off" autocapitalize="words"></label>
+      <label>Geburtsdatum<input data-d="geburt" id="d-geburt" autocomplete="off" inputmode="numeric" placeholder="TT.MM.JJJJ" maxlength="10"></label>
+      <p id="alter" role="status"></p>
+    </div>
+    <div class="karte">
+      <label>Straße, Hausnummer<input data-d="strasse" id="d-strasse" autocomplete="off" autocorrect="off" autocapitalize="words"></label>
+      <div class="plz">
+        <label>PLZ<input data-d="plz" id="d-plz" autocomplete="off" inputmode="numeric" maxlength="5"></label>
+        <label>Wohnort<input data-d="ort" id="d-ort" autocomplete="off" autocorrect="off" autocapitalize="words"></label>
+      </div>
+    </div>
+    <p class="hinweis">Personendaten werden bei „Nächster Fahrgast“ und beim Schließen der App gelöscht.</p>
+  </div>
+
+  <div data-schritt="3" hidden>
+    <div class="karte">
+      <label>Erhöhtes Beförderungsentgelt in Euro<input data-d="betrag" id="d-betrag" autocomplete="off" inputmode="decimal"></label>
+    </div>
+    <h2>Sofort bezahlt?</h2>
+    <div class="wahl" data-c="zahlung"></div>
+    <div class="karte" id="teil">
+      <label>Gezahlter Teilbetrag in Euro<input data-d="gezahlt" id="d-gezahlt" autocomplete="off" inputmode="decimal"></label>
+      <p class="name">Gezahlt mit</p>
+      <div class="seg" data-c="teilart"></div>
+    </div>
+    <p class="rest"><span>Noch zu zahlen</span><b id="rest"></b></p>
+  </div>
+
+  <div data-schritt="4" hidden>
+    <div id="fertig" hidden>
+      <p id="fertig-text"></p>
+      <button type="button" class="zweit" id="firma">Ausfertigung für das Unternehmen</button>
+      <button type="button" class="zweit" id="nochmal">Noch einmal drucken</button>
+      <button type="button" class="zweit rot" id="korrigieren">Stornieren und korrigieren</button>
+    </div>
+    <div class="papier"><img id="bild" alt="Vorschau des Belegs"></div>
+  </div>
+</section>
+
+<section data-seite="schicht" hidden>
+  <header><h1>Schicht</h1><b id="sch-seit"></b></header>
+  <div id="sch-start" class="karte">
+    <label>Prüfer-Nr.<input id="sch-pruefer" autocomplete="off"></label>
+    <button type="button" class="haupt" id="beginnen">Schicht beginnen</button>
+  </div>
+  <div id="sch-aktiv" hidden>
+    <div class="zaehler">
+      <p>Kontrollierte Fahrgäste</p>
+      <output id="z-zahl">0</output>
+      <div><button type="button" data-z="-1" aria-label="Einen abziehen">−1</button><button type="button" data-z="1">+1</button><button type="button" data-z="5">+5</button><button type="button" data-z="10">+10</button></div>
+    </div>
+    <dl id="werte"></dl>
+    <h2>Belege</h2>
+    <div id="liste"></div>
+    <button type="button" class="zweit" id="bericht">Schichtbericht drucken</button>
+    <button type="button" class="zweit rot" id="beenden">Schicht beenden</button>
+  </div>
+</section>
+
+<section data-seite="mehr" hidden>
+  <header><h1>Einstellungen</h1></header>
+  <details open><summary>Prüfer und Drucker</summary>
+    <label>Prüfer-Nr.<input id="s-pruefer" autocomplete="off"></label>
+    <label>Schrift<select id="kraft"><option value="fein">Fein</option><option value="normal" selected>Normal</option><option value="kraeftig">Kräftig</option></select></label>
+    <label>Übergabe an mPrint<select id="format"><option value="png">Als Bild</option><option value="pdf">Als PDF</option></select></label>
+    <button type="button" class="zweit" id="testdruck">Testbeleg drucken</button>
+  </details>
+  <details><summary>Unternehmen</summary>
     <label>Name<input id="s-name" value="Musterbetrieb"></label>
     <label>Adresse<textarea id="s-adr" rows="2">Musterstraße 1
 12345 Musterstadt</textarea></label>
-    <h3>Angaben für den Prüfbeleg</h3>
-    <label>Zahlungsempfänger<input id="s-empf" value="Musterbetrieb"></label>
-    <label>IBAN<input id="s-iban" value="DE00 0000 0000 0000 0000 00" autocapitalize="characters"></label>
+    <label>Logo<input id="s-logo" type="file" accept="image/*"></label>
+    <button type="button" class="zweit" id="logo-weg" hidden>Logo entfernen</button>
+  </details>
+  <details><summary>Zahlung und Fristen</summary>
+    <label>Betrag in Euro<input id="s-betrag" inputmode="decimal" value="60,00"></label>
     <label>Zahlungsfrist in Tagen<input id="s-frist" inputmode="numeric" value="14"></label>
-    <label>Kontakt für Fragen und Einspruch<textarea id="s-kontakt" rows="3">Kundenservice Musterbetrieb
+    <label>Nachweisfrist für Zeitkarten in Tagen<input id="s-nachweis" inputmode="numeric" value="7"></label>
+    <label>Kontoinhaber<input id="s-empf" value="Musterbetrieb"></label>
+    <label>Bank<input id="s-bank" value="Musterbank"></label>
+    <label>IBAN<input id="s-iban" value="DE00 0000 0000 0000 0000 00" autocapitalize="characters"></label>
+    <label>BIC<input id="s-bic" value="MUSTDEXXXXX" autocapitalize="characters"></label>
+  </details>
+  <details><summary>Texte auf dem Beleg</summary>
+    <label>Rechtsgrundlage<input id="s-grundlage" value="den geltenden Beförderungsbedingungen"></label>
+    <label>Hinweis zum Verzug<textarea id="s-verzug" rows="4">Nach Ablauf dieser Frist geraten Sie in Verzug (§ 286 BGB). Weitere Kosten können dann zu Ihren Lasten gehen.</textarea></label>
+    <label>Rechtlicher Hinweis<textarea id="s-recht" rows="4">Das Fahren ohne gültigen Fahrausweis kann nach § 265a StGB strafrechtliche Folgen haben.</textarea></label>
+    <label>Datenschutz<textarea id="s-dse2" rows="4">Ihre Daten werden zur Bearbeitung dieses Vorgangs gespeichert und verarbeitet. Weitere Informationen: www.example.com/datenschutz</textarea></label>
+    <label>Kontakt für Einspruch und Fragen<textarea id="s-kontakt" rows="4">Kundenservice Musterbetrieb
 Musterstraße 1, 12345 Musterstadt
 service@example.com</textarea></label>
-    <label>Hinweis zum Datenschutz<input id="s-dse" value="Datenschutz: www.example.com"></label>
-    <h3>Kassenbon und Logo</h3>
-    <label>Fußzeile<input id="s-fuss" value="Vielen Dank"></label>
-    <label>Logo (Bild)<input id="s-logo" type="file" accept="image/*"></label>
-    <button type="button" class="second" id="logo-weg" hidden>Logo entfernen</button>
+    <label class="haken"><input type="checkbox" id="s-fahrt">Beleg gilt als Fahrausweis bis Fahrtende</label>
   </details>
-</div>
-
-<div class="paper">
-  <p class="cap">Druckvorschau</p>
-  <img id="bild" alt="Vorschau des Belegs">
-</div>
+  <p class="hinweis" id="version"></p>
+</section>
 </main>
 
-<footer>
+<div id="unten">
   <p id="status" role="status"></p>
-  <div>
-    <select id="format" aria-label="Dateiformat"><option value="png">Bild</option><option value="pdf">PDF</option></select>
-    <button type="button" id="drucken">Drucken</button>
-  </div>
-</footer>
-<script src="qrcode.js?v=4"></script>
-<script src="app.js?v=4"></script>
+  <div id="aktion"><button type="button" class="zweit" id="zurueck">Zurück</button><button type="button" class="haupt" id="weiter">Weiter</button></div>
+  <nav id="tabs" aria-label="Bereiche">
+    <button type="button" data-t="erfassen"><svg viewBox="0 0 24 24"><path d="M6 3h12v18l-3-2-3 2-3-2-3 2zM9 8h6M9 12h6"/></svg>Erfassen</button>
+    <button type="button" data-t="schicht"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>Schicht</button>
+    <button type="button" data-t="mehr"><svg viewBox="0 0 24 24"><path d="M4 7h9M19 7h1M4 17h1M11 17h9"/><circle cx="16" cy="7" r="2.6"/><circle cx="8" cy="17" r="2.6"/></svg>Einstellungen</button>
+  </nav>
+</div>
+
+<dialog id="frage" aria-labelledby="fr-titel">
+  <h2 id="fr-titel"></h2><p id="fr-text"></p>
+  <div><button type="button" class="zweit" id="fr-nein">Abbrechen</button><button type="button" class="haupt" id="fr-ja"></button></div>
+</dialog>
+<script src="qrcode.js?v=5"></script>
+<script src="druck.js?v=5"></script>
+<script src="app.js?v=5"></script>
 </body>
 </html>

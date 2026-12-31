@@ -1,15 +1,16 @@
-# Belegdruck
+# Prüfdienst
 
-Testversion einer Web-App für iPhone und Bixolon SPP-R310: Testbeleg, Prüfbeleg, Kassenbon und Freitext.
+Web-App für Fahrausweisprüfer auf dem iPhone, Druck auf Bixolon SPP-R310 über mPrint (Teilen-Menü).
 
-1. App in Safari öffnen, „Teilen“ → „Zum Home-Bildschirm“.
-2. Beleg ausfüllen und auf „Drucken“ tippen.
-3. Im Teilen-Menü mPrint wählen.
+- **Erfassen:** Fahrt, Grund, Person, Zahlung, Beleg. Zahlungsaufforderung oder Quittung, dazu eine Ausfertigung für das Unternehmen.
+- **Schicht:** Zähler, Quote, Kasse, Belegliste mit Nachdruck und Storno, Schichtbericht.
+- **Einstellungen:** Unternehmen, Konto, Fristen, Belegtexte, Testdruck.
 
-Nach dem ersten Öffnen läuft die App auch ohne Internet (`sw.js`).
-Die App hat keinen Server. Eingaben bleiben auf dem Gerät. Personendaten im Prüfbeleg werden nicht gespeichert.
-Alle Prüfbelege und Kassenbons sind in dieser Version als Test gekennzeichnet.
+Alle Belege sind fest als „TEST – NICHT GÜLTIG“ gekennzeichnet. Vor echtem Einsatz muss das Verkehrsunternehmen Texte, Fristen und Datenschutz freigeben.
 
-- `index.html`, `style.css`: Oberfläche
-- `app.js`: Belege, Druckbild (576 Punkte = 72 mm bei 203 dpi), PDF und Teilen
-- `qrcode.js`: QR-Bibliothek qrcode-generator 2.0.4 (MIT, Kazuhiko Arase)
+Es gibt keinen Server. Personendaten liegen nur in der Sitzung (`sessionStorage`) und werden mit „Nächster Fahrgast“ gelöscht. Für den Nachdruck bleiben sie im Arbeitsspeicher, bis die Schicht endet oder die App geschlossen wird. Dauerhaft gespeichert werden Einstellungen, zuletzt benutzte Linien und Haltestellen und die Belegliste ohne Personendaten.
+
+- `druck.js`: Druckbild (576 Punkte = 72 mm bei 203 dpi), PNG und PDF
+- `app.js`: Belege und Oberfläche
+- `sw.js`: Nutzung ohne Internet
+- `qrcode.js`: qrcode-generator 2.0.4 (MIT, Kazuhiko Arase)

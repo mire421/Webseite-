@@ -1,0 +1,141 @@
+// Druckbild und Dateien für den Bixolon SPP-R310
+const W = 576; // druckbare Breite in Punkten: 72 mm bei 203 dpi
+const $ = id => document.getElementById(id);
+
+/* ---------- Druckbild ---------- */
+function render(build) {
+  const c = document.createElement('canvas');
+  const x = c.getContext('2d', { willReadFrequently: true });
+  // Erst messen, dann zeichnen: so passt die Papierlänge genau.
+  const pass = draw => {
+    let y = 20;
+    let stil = $('kraft').value; // fein, normal oder kraeftig
+    x.fillStyle = x.strokeStyle = '#000'; x.lineWidth = 1; x.lineJoin = 'round';
+    const ink = (s, px, py) => { x.fillText(s, px, py); if (stil === 'kraeftig') x.strokeText(s, px, py); };
+    const font = (size, bold) => { x.font = `${bold ? (stil === 'fein' ? 600 : 700) : stil === 'fein' ? 400 : 500} ${size}px "Helvetica Neue",Helvetica,Arial,sans-serif`; x.textBaseline = 'top'; };
+    const wrap = (s, w) => {
+      const out = [];
+      for (const par of String(s).split('\n')) {
+        let line = '';
+        for (let word of par.split(' ')) {
+          if (line && x.measureText(line + ' ' + word).width > w) { out.push(line); line = ''; }
+          while (x.measureText(word).width > w) {
+            let n = word.length - 1;
+            while (n > 1 && x.measureText(word.slice(0, n)).width > w) n--;
+            out.push(word.slice(0, n)); word = word.slice(n);
+          }
+          line = line ? line + ' ' + word : word;
+        }
+        out.push(line);
+      }
+      return out;
+    };
+    const r = {
+      gap(n = 14) { y += n; },
+      stil(s) { stil = s; },
+      text(s, { size = 26, bold = false, align = 'left' } = {}) {
+        font(size, bold);
+        x.textAlign = align;
+        const px = align === 'center' ? W / 2 : align === 'right' ? W : 0;
+        for (const l of wrap(s, W)) { if (draw) ink(l, px, y); y += Math.round(size * 1.28); }
+      },
+      row(a, b, { size = 26, bold = false } = {}) {
+        font(size, bold);
+        const right = wrap(b, W * 0.76);
+        const rw = Math.max(...right.map(l => x.measureText(l).width));
+        const left = wrap(a, W - rw - 16);
+        const h = Math.round(size * 1.28);
+        if (draw) {
+          x.textAlign = 'left'; left.forEach((l, i) => ink(l, 0, y + i * h));
+          x.textAlign = 'right'; right.forEach((l, i) => ink(l, W, y + i * h));
+        }
+        y += h * Math.max(left.length, right.length);
+      },
+      // Feld wie auf Prüfbelegen üblich: Bezeichnung links, Wert in fester Spalte
+      feld(name, wert, { bold = false, X = 226 } = {}) {
+        if (!wert) return;
+        font(23, false); const links = wrap(name, X - 12);
+        if (draw) { x.textAlign = 'left'; links.forEach((l, i) => ink(l, 0, y + 3 + i * 30)); }
+        font(26, bold); const rechts = wrap(wert, W - X);
+        if (draw) rechts.forEach((l, i) => ink(l, X, y + i * 33));
+        y += Math.max(links.length * 30, rechts.length * 33) + 3;
+      },
+      // Tabellenzeile: erste Spalte links, übrige rechtsbündig an ihrer Kante
+      cols(werte, kanten, { size = 23, bold = false } = {}) {
+        font(size, bold);
+        if (draw) werte.forEach((w, i) => { x.textAlign = i ? 'right' : 'left'; ink(w, kanten[i], y); });
+        y += Math.round(size * 1.28);
+      },
+      // Gestrichelt statt durchgezogen: Zeilen mit viel Schwarz druckt der Drucker blass.
+      line() { y += 12; if (draw) for (let i = 0; i < W; i += 12) x.fillRect(i, y, 6, 2); y += 16; },
+      rect(rx, ry, w, h) { if (draw) x.fillRect(rx, y + ry, w, h); },
+      logo(img) {
+        const f = Math.min(400 / img.width, 200 / img.height, 1), w = Math.round(img.width * f), h = Math.round(img.height * f);
+        if (draw) x.drawImage(dither(img, w, h), Math.round((W - w) / 2), y);
+        y += h + 14;
+      },
+      qr(s) {
+        const q = qrcode(0, 'M');
+        q.addData(unescape(encodeURIComponent(s)), 'Byte'); // UTF-8, damit Umlaute stimmen
+        q.make();
+        const n = q.getModuleCount(), m = Math.max(3, Math.min(8, Math.floor(260 / n))), left = Math.floor((W - n * m) / 2);
+        y += m * 4;
+        if (draw) for (let i = 0; i < n; i++) for (let j = 0; j < n; j++) if (q.isDark(i, j)) x.fillRect(left + j * m, y + i * m, m, m);
+        y += n * m + m * 4;
+      }
+    };
+    build(r);
+    return y + 130; // Vorschub, damit die Abrisskante nicht im Text liegt
+  };
+  const h = Math.ceil(pass(false));
+  c.width = W; c.height = h;
+  x.fillStyle = '#fff'; x.fillRect(0, 0, W, h);
+  pass(true);
+  // Thermodrucker kennt nur Schwarz und Weiß.
+  const d = x.getImageData(0, 0, W, h), a = d.data;
+  for (let i = 0; i < a.length; i += 4) a[i] = a[i + 1] = a[i + 2] = a[i] * .3 + a[i + 1] * .59 + a[i + 2] * .11 < 150 ? 0 : 255;
+  x.putImageData(d, 0, 0);
+  return c;
+}
+
+// Graustufen in Punktraster umwandeln (Floyd-Steinberg)
+function dither(img, w, h) {
+  const c = document.createElement('canvas'); c.width = w; c.height = h;
+  const x = c.getContext('2d'); x.fillStyle = '#fff'; x.fillRect(0, 0, w, h); x.drawImage(img, 0, 0, w, h);
+  const d = x.getImageData(0, 0, w, h), a = d.data, g = new Float32Array(w * h);
+  for (let i = 0; i < g.length; i++) g[i] = a[i * 4] * .3 + a[i * 4 + 1] * .59 + a[i * 4 + 2] * .11;
+  for (let y = 0; y < h; y++) for (let i = 0; i < w; i++) {
+    const k = y * w + i, v = g[k] < 128 ? 0 : 255, e = (g[k] - v) / 16;
+    a[k * 4] = a[k * 4 + 1] = a[k * 4 + 2] = v;
+    if (i + 1 < w) g[k + 1] += e * 7;
+    if (y + 1 < h) { if (i) g[k + w - 1] += e * 3; g[k + w] += e * 5; if (i + 1 < w) g[k + w + 1] += e; }
+  }
+  x.putImageData(d, 0, 0);
+  return c;
+}
+
+/* ---------- Dateien ---------- */
+function pngBytes(c) {
+  return Uint8Array.from(atob(c.toDataURL('image/png').split(',')[1]), s => s.charCodeAt(0));
+}
+// Kleines PDF mit 1-Bit-Bild. Die Seite ist 576 pt breit: Programme, die PDFs mit 72 dpi
+// umrechnen, erhalten so genau die 576 Punkte des Druckers und verlieren keine Striche.
+function pdfBytes(c) {
+  const h = c.height, a = c.getContext('2d').getImageData(0, 0, W, h).data, bits = new Uint8Array(W / 8 * h);
+  for (let i = 0; i < W * h; i++) if (a[i * 4] > 127) bits[i >> 3] |= 128 >> (i & 7);
+  const enc = new TextEncoder(), parts = [], pos = [];
+  let len = 0;
+  const put = s => { const b = typeof s === 'string' ? enc.encode(s) : s; parts.push(b); len += b.length; };
+  const obj = (n, s) => { pos[n] = len; put(`${n} 0 obj\n${s}`); };
+  put('%PDF-1.4\n');
+  obj(1, '<</Type/Catalog/Pages 2 0 R>>\nendobj\n');
+  obj(2, '<</Type/Pages/Kids[3 0 R]/Count 1>>\nendobj\n');
+  obj(3, `<</Type/Page/Parent 2 0 R/MediaBox[0 0 ${W} ${h}]/Resources<</XObject<</I 4 0 R>>>>/Contents 5 0 R>>\nendobj\n`);
+  obj(4, `<</Type/XObject/Subtype/Image/Width ${W}/Height ${h}/ColorSpace/DeviceGray/BitsPerComponent 1/Length ${bits.length}>>\nstream\n`);
+  put(bits); put('\nendstream\nendobj\n');
+  const s = `q ${W} 0 0 ${h} 0 0 cm /I Do Q`;
+  obj(5, `<</Length ${s.length}>>\nstream\n${s}\nendstream\nendobj\n`);
+  const xref = len;
+  put(`xref\n0 6\n0000000000 65535 f \n${pos.slice(1).map(o => String(o).padStart(10, '0') + ' 00000 n \n').join('')}trailer\n<</Size 6/Root 1 0 R>>\nstartxref\n${xref}\n%%EOF\n`);
+  return new Blob(parts, { type: 'application/pdf' });
+}

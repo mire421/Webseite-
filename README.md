@@ -13,4 +13,6 @@ Es gibt keinen Server. Personendaten liegen nur in der Sitzung (`sessionStorage`
 - `druck.js`: Druckbild (576 Punkte = 72 mm bei 203 dpi), PNG und PDF
 - `app.js`: Belege und Oberfläche
 - `sw.js`: Nutzung ohne Internet
+- `scan.js`, `scan/`: Ausweis lesen mit Tesseract.js, vollständig auf dem Gerät. Das Foto wird nicht gespeichert.
+- `plz.js`: Postleitzahlen Stuttgart, Esslingen, Göppingen, Rems-Murr (GeoNames, CC BY 4.0)
 - `qrcode.js`: qrcode-generator 2.0.4 (MIT, Kazuhiko Arase)

@@ -1,0 +1,8 @@
+tesseract.min.js, worker.min.js: Tesseract.js 7.0.0, Apache-2.0, https://github.com/naptha/tesseract.js
+tesseract-core-simd-lstm.wasm.js: tesseract.js-core 7.0.0, Apache-2.0, https://github.com/naptha/tesseract.js-core
+deu.traineddata.gz: @tesseract.js-data/deu 1.0.0 (4.0.0_best_int), Paket MIT, Modell Apache-2.0 (Tesseract OCR)
+mrz.traineddata.gz: web-mrz-reader 2.0.6, ISC, Copyright (c) 2026 ilhan negis
+  Permission to use, copy, modify, and/or distribute this software for any purpose with or without fee is hereby granted,
+  provided that the above copyright notice and this permission notice appear in all copies.
+  THE SOFTWARE IS PROVIDED "AS IS" AND THE AUTHOR DISCLAIMS ALL WARRANTIES WITH REGARD TO THIS SOFTWARE.
+Apache-2.0: https://www.apache.org/licenses/LICENSE-2.0

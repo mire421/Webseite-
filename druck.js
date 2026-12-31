@@ -72,8 +72,8 @@ function render(build) {
         if (draw) werte.forEach((w, i) => { x.textAlign = i ? 'right' : 'left'; ink(w, kanten[i], y); });
         y += Math.round(size * 1.28);
       },
-      // Gestrichelt statt durchgezogen: Zeilen mit viel Schwarz druckt der Drucker blass.
-      line() { y += eng(12); if (draw) for (let i = 0; i < W; i += 12) x.fillRect(i, y, 6, 2); y += eng(16); },
+      absatz() { y += eng(34); }, // Abschnitte trennt nur Weißraum
+      unterschrift() { y += eng(110); if (draw) x.fillRect(0, y, W * 0.7, 2); y += 10; },
       rect(rx, ry, w, h) { if (draw) x.fillRect(rx, y + ry, w, h); },
       logo(img) {
         const f = Math.min(400 / img.width, 200 / img.height, 1), w = Math.round(img.width * f), h = Math.round(img.height * f);

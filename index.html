@@ -12,7 +12,7 @@
 <link rel="apple-touch-icon" href="icon-180.png">
 <link rel="icon" href="icon-180.png">
 <link rel="manifest" href="manifest.webmanifest">
-<link rel="stylesheet" href="style.css?v=6">
+<link rel="stylesheet" href="style.css?v=7">
 </head>
 <body>
 <main>
@@ -25,8 +25,8 @@
 
   <div data-schritt="0">
     <div class="karte">
-      <label>Linie<input data-d="linie" id="d-linie" autocomplete="off" autocapitalize="characters"></label>
-      <div class="chips" data-zuletzt="linie"></div>
+      <div id="linien"></div>
+      <label>Andere Linie<input data-d="linie" id="d-linie" autocomplete="off" autocapitalize="characters" placeholder="Freitext"></label>
       <label>Richtung<input data-d="richtung" id="d-richtung" autocomplete="off"></label>
       <div class="chips" data-zuletzt="richtung"></div>
       <label>Fahrzeug-Nr.<input data-d="fahrzeug" id="d-fahrzeug" autocomplete="off" inputmode="numeric"></label>
@@ -35,6 +35,7 @@
       <label>Kontrollhaltestelle<input data-d="halt" id="d-halt" autocomplete="off"></label>
       <div class="chips" data-zuletzt="halt"></div>
       <label>Einstiegshaltestelle<input data-d="einstieg" id="d-einstieg" autocomplete="off"></label>
+      <div class="chips"><button type="button" id="wie-kontrolle" hidden>Wie Kontrollhaltestelle</button></div>
     </div>
     <p class="hinweis">Die Fahrt bleibt für den nächsten Beleg stehen.</p>
   </div>
@@ -47,15 +48,21 @@
       <p class="name">Fahrausweis eingezogen</p>
       <div class="seg" data-c="eingezogen"></div>
       <label>Bemerkung<textarea data-d="bemerkung" id="d-bemerkung" rows="2"></textarea></label>
+      <div class="chips" id="notizen"></div>
     </div>
   </div>
 
   <div data-schritt="2" hidden>
+    <label class="scan">Ausweis scannen<input type="file" accept="image/*" capture="environment" id="scan"></label>
+    <p class="hinweis">Rückseite fotografieren, beim Reisepass die Fotoseite. Nur wenn der Fahrgast einverstanden ist. Das Foto bleibt auf dem Gerät und wird nicht gespeichert.</p>
+    <p id="scan-text" role="status"></p>
     <h2>Ausgewiesen mit</h2>
     <div class="chips" data-c="ausweis"></div>
     <div class="karte">
       <label>Nachname<input data-d="nachname" id="d-nachname" autocomplete="off" autocorrect="off" autocapitalize="words"></label>
+      <div class="chips" data-f="nachname" id="u-nachname"></div>
       <label>Vorname<input data-d="vorname" id="d-vorname" autocomplete="off" autocorrect="off" autocapitalize="words"></label>
+      <div class="chips" data-f="vorname" id="u-vorname"></div>
       <label>Geburtsdatum<input data-d="geburt" id="d-geburt" autocomplete="off" inputmode="numeric" placeholder="TT.MM.JJJJ" maxlength="10"></label>
       <p id="alter" role="status"></p>
     </div>
@@ -65,6 +72,7 @@
         <label>PLZ<input data-d="plz" id="d-plz" autocomplete="off" inputmode="numeric" maxlength="5"></label>
         <label>Wohnort<input data-d="ort" id="d-ort" autocomplete="off" autocorrect="off" autocapitalize="words"></label>
       </div>
+      <div class="chips" data-f="ort" id="orte"></div>
     </div>
     <p class="hinweis">Personendaten werden bei „Nächster Fahrgast“ und beim Schließen der App gelöscht.</p>
   </div>
@@ -148,6 +156,16 @@
 Musterstraße 1, 12345 Musterstadt
 service@example.com</textarea></label>
   </details>
+  <details><summary>Linien</summary>
+    <label>Eine Gruppe pro Zeile<textarea id="s-linien" rows="6">Bus: 140, 141, 142, 143, 144, 145, 146, 147, 148, 149
+S-Bahn: S1, S2, S3, S4, S5, S6, S60, S7, S8, S9
+Stadtbahn: U1, U2, U3, U4, U5, U6, U7, U8, U9, U10</textarea></label>
+  </details>
+  <details><summary>Auf andere Geräte übertragen</summary>
+    <button type="button" class="zweit" id="export">Einstellungen weitergeben</button>
+    <label>Einstellungsdatei öffnen<input type="file" id="import" accept=".json,application/json"></label>
+    <p class="hinweis">Die Prüfer-Nr. wird nicht übertragen.</p>
+  </details>
   <p class="hinweis" id="version"></p>
 </section>
 </main>
@@ -166,8 +184,10 @@ service@example.com</textarea></label>
   <h2 id="fr-titel"></h2><p id="fr-text"></p>
   <div><button type="button" class="zweit" id="fr-nein">Abbrechen</button><button type="button" class="haupt" id="fr-ja"></button></div>
 </dialog>
-<script src="qrcode.js?v=6"></script>
-<script src="druck.js?v=6"></script>
-<script src="app.js?v=6"></script>
+<script src="qrcode.js?v=7"></script>
+<script src="druck.js?v=7"></script>
+<script src="plz.js?v=7"></script>
+<script src="scan.js?v=7"></script>
+<script src="app.js?v=7"></script>
 </body>
 </html>

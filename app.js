@@ -1,5 +1,5 @@
 {
-const VERSION = 6;
+const VERSION = 7;
 const alle = s => [...document.querySelectorAll(s)];
 const esc = s => String(s).replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
 const lies = (sp, k, d) => { try { return JSON.parse(sp.getItem(k)) ?? d; } catch { return d; } };
@@ -34,11 +34,13 @@ const WAHL = {
   teilart: ['Bar', 'Karte']
 };
 
+const NOTIZ = ['Ausweis verweigert', 'Polizei hinzugezogen', 'Fahrgast einsichtig', 'Fahrgast uneinsichtig', 'Automat defekt gemeldet', 'Handy-Akku leer'];
+
 /* ---------- Zustand ---------- */
 const FAHRT = ['linie', 'richtung', 'fahrzeug', 'halt'];
 const e = id => $('s-' + id).value.trim();
 const tage = (id, sonst) => { const n = Number(e(id)); return Number.isInteger(n) && n >= 1 && n <= 90 ? n : sonst; };
-const leer = () => ({ linie: '', richtung: '', fahrzeug: '', halt: '', einstieg: '', grund: '', ticket: '', eingezogen: 'Nein', bemerkung: '', ausweis: 'Personalausweis', nachname: '', vorname: '', geburt: '', strasse: '', plz: '', ort: '', betrag: e('betrag'), zahlung: WAHL.zahlung[0], gezahlt: '', teilart: 'Bar', druck: null });
+const leer = () => ({ linie: '', richtung: '', fahrzeug: '', halt: '', einstieg: '', grund: '', ticket: '', eingezogen: 'Nein', bemerkung: '', ausweis: 'Personalausweis', nachname: '', vorname: '', geburt: '', strasse: '', plz: '', ort: '', betrag: e('betrag'), zahlung: WAHL.zahlung[0], gezahlt: '', teilart: 'Bar', ortAuto: false, firma: false, druck: null });
 let D, schritt = 0, seite = 'erfassen', logo = null;
 if (lies(dauer, 'stand', 0) < 6) { // einmalig: Testlogo und Testbelege der Vorversionen entfernen
   for (const k of ['logo', 'schicht']) dauer.removeItem(k);
@@ -88,7 +90,7 @@ const pruefbeleg = (d, { firma = false, zweit = false } = {}) => r => {
   const zeit = d.druck ? new Date(d.druck.zeit) : new Date(), id = d.druck?.id || naechste(zeit), test = d.druck ? d.druck.test : imTest(), g = geld(d), offen = g.rest > 0;
   const absatz = (t, o = {}) => { if (t) { r.text(t, { size: 25, ...o }); r.gap(16); } };
   kopf(r);
-  r.line();
+  r.absatz();
   r.text(offen ? 'Zahlungsaufforderung' : 'Quittung', { size: 38, bold: true, align: 'center' });
   r.text('zur Fahrausweisprüfung', { align: 'center' });
   if (test) TEST(r);
@@ -98,7 +100,7 @@ const pruefbeleg = (d, { firma = false, zweit = false } = {}) => r => {
   r.text('Bitte bei Zahlungen und Rückfragen angeben', { size: 23, align: 'center' });
   r.qr(`${id} | ${datum(zeit)} ${uhr(zeit)} | ${eur(g.rest)}`); // bewusst ohne Personendaten
   r.text((firma ? 'Ausfertigung für das Unternehmen' : 'Ausfertigung für den Fahrgast') + (zweit ? ', Zweitschrift' : ''), { size: 23, align: 'center' });
-  r.line();
+  r.absatz();
   r.feld('Prüfer-Nr.', e('pruefer'));
   r.feld('Ausweisart', d.ausweis);
   r.feld('Name', d.nachname, { bold: true });
@@ -106,7 +108,7 @@ const pruefbeleg = (d, { firma = false, zweit = false } = {}) => r => {
   r.feld('Geburtsdatum', d.geburt);
   r.feld('Straße, Hausnr.', d.strasse);
   r.feld('PLZ, Wohnort', [d.plz, d.ort].filter(Boolean).join(' '));
-  r.line();
+  r.absatz();
   r.feld('Datum', datum(zeit));
   r.feld('Uhrzeit', uhr(zeit));
   r.feld('Linie', d.linie);
@@ -114,17 +116,17 @@ const pruefbeleg = (d, { firma = false, zweit = false } = {}) => r => {
   r.feld('Fahrzeug-Nr.', d.fahrzeug);
   r.feld('Einstieg', d.einstieg);
   r.feld('Kontrolle', d.halt);
-  r.line();
+  r.absatz();
   r.feld('Beanstandung', d.grund, { bold: true });
   r.feld('Fahrausweis', d.ticket);
   r.feld('Eingezogen', d.ticket && d.eingezogen);
   r.feld('Bemerkung', d.bemerkung);
-  r.line();
+  r.absatz();
   r.row('Erhöhtes Beförderungsentgelt', eur(g.soll));
   r.row(g.art ? `Zahlung (${g.art})` : 'Zahlung', eur(g.ist));
   r.gap(6);
   r.row('Zu zahlen', eur(g.rest), { size: 36, bold: true });
-  r.line();
+  r.absatz();
 
   absatz('Sehr geehrter Fahrgast,');
   absatz(`bei einer Kontrolle am ${datum(zeit)} ${d.grund === 'Zeitkarte vergessen' ? 'konnten Sie keinen gültigen Fahrausweis vorzeigen' : 'wurden Sie ohne gültigen Fahrausweis angetroffen'}. Nach ${e('grundlage')} ist deshalb ein erhöhtes Beförderungsentgelt von ${eur(g.soll)} zu zahlen.`);
@@ -140,7 +142,7 @@ const pruefbeleg = (d, { firma = false, zweit = false } = {}) => r => {
     absatz(`Zahlbar bis ${datum(plusTage(zeit, tage('frist', 14)))} (${tage('frist', 14)} Tage ab dem Tag der Kontrolle).`, { bold: true });
     absatz(e('verzug'));
   }
-  r.line();
+  r.absatz();
   r.text('Zeitkarte nachreichen', { bold: true });
   absatz(`Hatten Sie bei der Kontrolle eine gültige persönliche Zeitkarte? Dann ermäßigt sich der Betrag auf 7,00 EUR, wenn Sie uns das innerhalb von ${tage('nachweis', 7)} Tagen ab dem Tag der Kontrolle nachweisen.`);
   if (e('kontakt')) {
@@ -150,8 +152,8 @@ const pruefbeleg = (d, { firma = false, zweit = false } = {}) => r => {
   }
   if (e('recht')) { r.text('Rechtlicher Hinweis', { bold: true }); absatz(e('recht')); }
   if (e('dse2')) { r.text('Datenschutz', { bold: true }); absatz(e('dse2')); }
-  if (firma) { r.gap(90); r.line(); r.text('Unterschrift Fahrgast (Beleg erhalten)', { size: 23 }); }
-  r.line();
+  if (firma) { r.unterschrift(); r.text('Unterschrift Fahrgast (Beleg erhalten)', { size: 23 }); }
+  r.absatz();
   if (test) TEST(r);
   r.text(`${id}, ${datum(zeit)} ${uhr(zeit)}`, { size: 23, align: 'center' });
   r.gap(8);
@@ -159,11 +161,11 @@ const pruefbeleg = (d, { firma = false, zweit = false } = {}) => r => {
 };
 
 const stornobeleg = b => r => {
-  kopf(r); r.line();
-  r.text('Storno', { size: 38, bold: true, align: 'center' }); r.line();
+  kopf(r); r.absatz();
+  r.text('Storno', { size: 38, bold: true, align: 'center' }); r.absatz();
   r.feld('Beleg-Nr.', b.id, { bold: true }); r.feld('Erstellt', `${datum(new Date(b.zeit))}, ${uhr(new Date(b.zeit))}`);
   r.feld('Storniert', `${datum(new Date(b.storno))}, ${uhr(new Date(b.storno))}`); r.feld('Prüfer-Nr.', e('pruefer')); r.feld('Betrag', eur(b.soll));
-  r.line();
+  r.absatz();
   r.text('Dieser Beleg wurde storniert. Aus ihm ist nichts zu zahlen.');
   if (b.ist) { r.gap(10); r.text(`Bereits gezahlt: ${eur(b.ist)} (${b.art}). Die Erstattung klären Sie bitte mit dem Kundenservice.`); }
 };
@@ -175,17 +177,17 @@ function werte(s) {
 }
 const schichtbericht = s => r => {
   const w = werte(s), a = new Date(s.start), j = new Date();
-  kopf(r); r.line(); r.text('Schichtbericht', { size: 38, bold: true, align: 'center' }); r.line();
+  kopf(r); r.absatz(); r.text('Schichtbericht', { size: 38, bold: true, align: 'center' }); r.absatz();
   r.feld('Prüfer-Nr.', e('pruefer')); r.feld('Beginn', `${datum(a)}, ${uhr(a)}`); r.feld('Gedruckt', `${datum(j)}, ${uhr(j)}`);
-  r.line();
+  r.absatz();
   r.row('Kontrollierte Fahrgäste', String(s.kontrolliert)); r.row('Beanstandungen', String(w.zahl)); r.row('Quote', w.quote); r.row('Stornos', String(w.storno));
-  r.line();
+  r.absatz();
   r.row('Bar kassiert', eur(w.bar), { size: 32, bold: true }); r.row('Mit Karte', eur(w.karte)); r.row('Noch offen', eur(w.offen));
   if (s.belege.length) {
-    r.line();
+    r.absatz();
     for (const b of s.belege) { r.row(`${b.id}  ${uhr(new Date(b.zeit))}`, b.storno ? 'Storno' : eur(b.soll), { size: 25 }); r.text([b.linie && `Linie ${b.linie}`, b.grund].filter(Boolean).join(', '), { size: 23 }); r.gap(6); }
   }
-  r.gap(90); r.line(); r.text('Unterschrift Prüfer', { size: 23 });
+  r.unterschrift(); r.text('Unterschrift Prüfer', { size: 23 });
 };
 
 const testbeleg = r => {
@@ -193,10 +195,10 @@ const testbeleg = r => {
   r.text('Testbeleg', { size: 40, bold: true, align: 'center' });
   r.text(`${datum(j)}, ${uhr(j)} Uhr, Version ${VERSION}`, { size: 23, align: 'center' });
   for (const [n, s] of [['Fein', 'fein'], ['Normal', 'normal'], ['Kräftig', 'kraeftig']]) {
-    r.line(); r.stil(s);
+    r.absatz(); r.stil(s);
     r.text(n, { size: 32, bold: true }); r.feld('Haltestelle', 'Königsplatz'); r.text('Kleine Schrift: Ä Ö Ü ä ö ü ß € § & @', { size: 23 }); r.row('Zu zahlen', '60,00 EUR', { size: 36, bold: true });
   }
-  r.stil('normal'); r.line(); r.qr('Testdruck erfolgreich: äöü €');
+  r.stil('normal'); r.absatz(); r.qr('Testdruck erfolgreich: äöü €');
 };
 
 /* ---------- Drucken über das Teilen-Menü ---------- */
@@ -245,14 +247,40 @@ function auswahlZeigen() {
   $('rest').textContent = eur(geld(D).rest);
   const g = geburtstag(D.geburt), a = g && alter(g, new Date());
   $('alter').textContent = D.geburt.length === 10 && !g ? 'Dieses Datum gibt es nicht.' : g ? a < 14 ? `${a} Jahre alt. Kind: bitte Vorgaben des Unternehmens beachten.` : a < 18 ? `${a} Jahre alt, minderjährig.` : `${a} Jahre alt` : '';
+  alle('[data-f] button').forEach(b => b.setAttribute('aria-pressed', D[b.parentNode.dataset.f] === b.dataset.w));
+  alle('#notizen button').forEach(b => b.setAttribute('aria-pressed', D.bemerkung.includes(b.dataset.n)));
+  $('wie-kontrolle').hidden = !D.halt.trim() || D.einstieg === D.halt;
   const f = fertigBis();
   alle('#schritte button').forEach((b, i) => { b.classList.toggle('ok', f[i]); i === schritt ? b.setAttribute('aria-current', 'step') : b.removeAttribute('aria-current'); });
 }
+const knopf = (w, t = w) => `<button type="button" data-w="${esc(w)}">${esc(t)}</button>`;
+// Richtungen und Haltestellen merkt sich die App je Linie
 function zuletztZeigen() {
-  const z = lies(dauer, 'zuletzt', {});
-  alle('[data-zuletzt]').forEach(k => { k.innerHTML = (z[k.dataset.zuletzt] || []).map(w => `<button type="button" data-w="${esc(w)}">${esc(w)}</button>`).join(''); });
+  const z = lies(dauer, 'zuletzt-linie', {})[D.linie.trim()] || {};
+  alle('[data-zuletzt]').forEach(k => { k.innerHTML = (z[k.dataset.zuletzt] || []).map(w => knopf(w)).join(''); });
+  auswahlZeigen();
 }
-function felderZeigen() { alle('[data-d]').forEach(i => { i.value = D[i.dataset.d]; }); auswahlZeigen(); }
+function linienZeigen() {
+  $('linien').innerHTML = $('s-linien').value.split('\n').map(z => /^([^:]+):(.+)$/.exec(z)).filter(Boolean)
+    .map(m => `<p class="name">${esc(m[1].trim())}</p><div class="chips" data-f="linie">${m[2].split(',').map(l => l.trim()).filter(Boolean).map(l => knopf(l)).join('')}</div>`).join('');
+}
+function orteZeigen() {
+  const o = PLZ[D.plz] || [];
+  $('orte').innerHTML = o.length > 1 ? o.map(w => knopf(w)).join('') : '';
+}
+function plzGeaendert() {
+  const o = PLZ[D.plz] || [];
+  if (!D.ort || D.ortAuto) { D.ort = o.length === 1 ? o[0] : ''; D.ortAuto = !!D.ort; $('d-ort').value = D.ort; }
+  orteZeigen();
+}
+// Im Code des Ausweises stehen keine Umlaute: MUELLER kann Müller oder Mueller sein
+function umlauteZeigen(an) {
+  for (const k of ['nachname', 'vorname']) {
+    const w = D[k], u = w.replace(/ae/g, 'ä').replace(/oe/g, 'ö').replace(/ue/g, 'ü').replace(/Ae/g, 'Ä').replace(/Oe/g, 'Ö').replace(/Ue/g, 'Ü'), v = [u, u.replace(/ss/g, 'ß')];
+    $('u-' + k).innerHTML = an ? [...new Set(v)].filter(t => t !== w).map(t => knopf(t, `Oder: ${t}`)).join('') : '';
+  }
+}
+function felderZeigen() { alle('[data-d]').forEach(i => { i.value = D[i.dataset.d]; }); umlauteZeigen(false); $('scan-text').textContent = ''; orteZeigen(); auswahlZeigen(); }
 function gehe(n) {
   if (D.druck && n !== 4) { status('Der Beleg ist gedruckt. Zum Ändern bitte „Stornieren und korrigieren“.'); n = 4; } else status('');
   schritt = n; sichern(); zeigen(); scrollTo(0, 0);
@@ -282,24 +310,61 @@ function neuerFahrgast() {
   sichern(); felderZeigen(); status(''); zeigen(); scrollTo(0, 0);
 }
 function zuletztMerken() {
-  const z = lies(dauer, 'zuletzt', {});
-  for (const k of ['linie', 'richtung', 'halt']) if (D[k].trim()) z[k] = [D[k].trim(), ...(z[k] || []).filter(w => w !== D[k].trim())].slice(0, 6);
-  merk(dauer, 'zuletzt', z);
+  const alles = lies(dauer, 'zuletzt-linie', {}), z = alles[D.linie.trim()] ||= {};
+  for (const k of ['richtung', 'halt']) if (D[k].trim()) z[k] = [D[k].trim(), ...(z[k] || []).filter(w => w !== D[k].trim())].slice(0, 6);
+  merk(dauer, 'zuletzt-linie', alles);
 }
 
 alle('[data-c]').forEach(k => { k.innerHTML = WAHL[k.dataset.c].map(w => `<button type="button" data-w="${esc(w)}">${esc(w)}</button>`).join(''); });
 document.addEventListener('click', ev => {
   const b = ev.target.closest('[data-w]'); if (!b || D.druck) return;
-  const k = b.parentNode.dataset.c || b.parentNode.dataset.zuletzt;
+  const k = b.parentNode.dataset.c || b.parentNode.dataset.zuletzt || b.parentNode.dataset.f;
   D[k] = b.dataset.w; const feld = $('d-' + k); if (feld) feld.value = D[k];
+  if (k === 'ort') D.ortAuto = false;
+  if (k === 'linie') zuletztZeigen();
+  if (k === 'nachname' || k === 'vorname') umlauteZeigen(true);
   status(''); sichern(); auswahlZeigen();
 });
+$('notizen').innerHTML = NOTIZ.map(n => `<button type="button" data-n="${esc(n)}">${esc(n)}</button>`).join('');
+$('notizen').onclick = ev => {
+  const n = ev.target.closest('[data-n]')?.dataset.n; if (!n || D.druck) return;
+  const t = D.bemerkung.split(', ').filter(Boolean);
+  D.bemerkung = (D.bemerkung.includes(n) ? t.filter(x => x !== n) : [...t, n]).join(', ');
+  $('d-bemerkung').value = D.bemerkung; sichern(); auswahlZeigen();
+};
+$('wie-kontrolle').onclick = () => { if (D.druck) return; D.einstieg = $('d-einstieg').value = D.halt; sichern(); auswahlZeigen(); };
+
+/* ---------- Ausweis scannen ---------- */
+$('scan').onchange = async ev => {
+  const datei = ev.target.files[0]; ev.target.value = ''; if (!datei || D.druck) return;
+  const ziel = D, sag = t => { if (D === ziel) $('scan-text').textContent = t; };
+  sag('Ausweis wird gelesen …'); $('scan').disabled = true;
+  try {
+    const r = await Scan.lesen(datei);
+    if (D !== ziel || D.druck) return; // inzwischen anderer Fahrgast
+    if (!r) return sag('Nicht erkannt. Bitte die Rückseite gerade, nah und ohne Spiegelung fotografieren.');
+    for (const k of ['nachname', 'vorname', 'geburt', 'strasse', 'plz', 'ort']) if (r[k]) D[k] = $('d-' + k).value = r[k];
+    if (r.plz) D.ortAuto = false;
+    D.ausweis = r.art;
+    const leer = [['nachname', 'Name'], ['geburt', 'Geburtsdatum'], ['strasse', 'Straße'], ['plz', 'PLZ']].filter(([k]) => !r[k]).map(f => f[1]);
+    orteZeigen(); umlauteZeigen(true); sichern(); auswahlZeigen();
+    sag(`Übernommen. Bitte mit dem Ausweis vergleichen${!r.einig || r.gekuerzt ? ', besonders den Namen' : ''}.${leer.length ? ` Nicht gelesen: ${leer.join(', ')}.` : ''}`);
+  } catch { sag('Der Scan ist nicht verfügbar. Bitte einmal mit Internet öffnen oder von Hand eintragen.'); }
+  finally { $('scan').disabled = false; }
+};
 alle('[data-d]').forEach(i => i.addEventListener('input', ev => {
   if (i.id === 'd-geburt' && !/^delete/.test(ev.inputType || '')) {
     const z = i.value.replace(/\D/g, '').slice(0, 8);
     i.value = z.length > 4 ? `${z.slice(0, 2)}.${z.slice(2, 4)}.${z.slice(4)}` : z.length > 2 ? `${z.slice(0, 2)}.${z.slice(2)}` : z;
   }
-  D[i.dataset.d] = i.value; status(''); sichern(); auswahlZeigen();
+  const k = i.dataset.d;
+  D[k] = i.value; status('');
+  if (k === 'ort') D.ortAuto = false;
+  if (k === 'plz') plzGeaendert();
+  if (k === 'linie') zuletztZeigen();
+  if (k === 'nachname' || k === 'vorname') $('u-' + k).innerHTML = '';
+  sichern(); auswahlZeigen();
+  if (k === 'geburt' && geburtstag(D.geburt) && !/^delete/.test(ev.inputType || '') && !D.strasse) $('d-strasse').focus();
 }));
 // Eingabetaste springt ins nächste Feld
 alle('input[data-d]').forEach(i => i.addEventListener('keydown', ev => {
@@ -310,7 +375,10 @@ alle('input[data-d]').forEach(i => i.addEventListener('keydown', ev => {
 alle('#schritte button').forEach(b => { b.onclick = () => gehe(+b.dataset.s); });
 $('zurueck').onclick = () => gehe(schritt - 1);
 $('weiter').onclick = async () => {
-  if (D.druck) return neuerFahrgast();
+  if (D.druck) {
+    if (!D.druck.test && !D.firma && !await fragen('Ausfertigung fehlt noch', 'Die Ausfertigung für das Unternehmen ist nicht gedruckt. Danach sind die Personendaten gelöscht.', 'Trotzdem weiter')) return;
+    return neuerFahrgast();
+  }
   if (schritt < 4) return gehe(schritt + 1);
   const f = pruefen();
   if (f) { gehe(f[0]); return status(f[1]); }
@@ -328,11 +396,11 @@ $('weiter').onclick = async () => {
   archiv[D.druck.id] = JSON.parse(JSON.stringify(D));
   zuletztMerken(); sichern(); zeigen(); scrollTo(0, 0);
 };
-$('firma').onclick = () => drucken(pruefbeleg(D, { firma: true }), `beleg-${D.druck.id}-unternehmen`);
+$('firma').onclick = async () => { const d = D; if (await drucken(pruefbeleg(d, { firma: true }), `beleg-${d.druck.id}-unternehmen`)) { d.firma = true; if (D === d) sichern(); } };
 $('nochmal').onclick = () => drucken(pruefbeleg(D, { zweit: true }), `beleg-${D.druck.id}-zweitschrift`);
 $('korrigieren').onclick = async () => {
   if (!await stornieren(D.druck.id)) return;
-  D.druck = null; schritt = 0; sichern(); zeigen(); scrollTo(0, 0);
+  D.druck = null; D.firma = false; schritt = 0; sichern(); zeigen(); scrollTo(0, 0);
   status('Storniert. Angaben ändern und neu drucken, der Beleg bekommt eine neue Nummer.');
 };
 async function stornieren(id) {
@@ -377,10 +445,10 @@ $('beenden').onclick = async () => {
 };
 
 /* ---------- Einstellungen ---------- */
-for (const id of ['s-pruefer', 's-name', 's-adr', 's-betrag', 's-frist', 's-nachweis', 's-empf', 's-bank', 's-iban', 's-bic', 's-grundlage', 's-verzug', 's-recht', 's-dse2', 's-kontakt', 'format', 'kraft']) {
+for (const id of ['s-pruefer', 's-name', 's-adr', 's-betrag', 's-frist', 's-nachweis', 's-empf', 's-bank', 's-iban', 's-bic', 's-grundlage', 's-verzug', 's-recht', 's-dse2', 's-kontakt', 's-linien', 'format', 'kraft']) {
   const k = { format: 'format-v2', kraft: 'kraft-v3' }[id] || id;
   $(id).value = lies(dauer, k, $(id).value);
-  $(id).addEventListener('input', () => { merk(dauer, k, $(id).value); betriebZeigen(); if (id === 's-betrag' && !D.druck) { D.betrag = $(id).value; sichern(); felderZeigen(); } });
+  $(id).addEventListener('input', () => { merk(dauer, k, $(id).value); betriebZeigen(); if (id === 's-linien') linienZeigen(); if (id === 's-betrag' && !D.druck) { D.betrag = $(id).value; sichern(); felderZeigen(); } });
 }
 for (const [id, s] of [['s-frist', 14], ['s-nachweis', 7]]) $(id).addEventListener('change', () => { if (Number(e(id.slice(2))) !== tage(id.slice(2), s)) { $(id).value = s; merk(dauer, id, String(s)); status(`Erlaubt sind 1 bis 90 Tage. Zurückgesetzt auf ${s}.`); } });
 $('testdruck').onclick = () => drucken(testbeleg, 'testbeleg');
@@ -404,12 +472,34 @@ $('s-logo').onchange = ev => {
 };
 $('logo-weg').onclick = () => { logo = null; merk(dauer, 'logo', null); $('s-logo').value = ''; $('logo-weg').hidden = true; };
 
+// Unternehmensdaten auf andere Geräte übertragen, die Prüfer-Nr. bleibt pro Gerät
+const TEILEN = ['s-name', 's-adr', 's-betrag', 's-frist', 's-nachweis', 's-empf', 's-bank', 's-iban', 's-bic', 's-grundlage', 's-verzug', 's-recht', 's-dse2', 's-kontakt', 's-linien'];
+$('export').onclick = async () => {
+  const j = JSON.stringify({ pruefdienst: 1, werte: Object.fromEntries(TEILEN.map(k => [k, $(k).value])), logo: lies(dauer, 'logo', null) });
+  const f = new File([j], 'pruefdienst-einstellungen.json', { type: 'application/json' });
+  if (navigator.canShare?.({ files: [f] })) { try { await navigator.share({ files: [f] }); } catch { /* abgebrochen */ } return; }
+  const a = document.createElement('a'); a.href = URL.createObjectURL(f); a.download = f.name; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 60000);
+};
+$('import').onchange = async ev => {
+  const f = ev.target.files[0]; ev.target.value = ''; if (!f) return;
+  let d; try { d = JSON.parse(await f.text()); } catch { /* unten */ }
+  if (d?.pruefdienst !== 1 || !d.werte) return status('Das ist keine Einstellungsdatei der App.');
+  if (!await fragen('Einstellungen übernehmen?', `Unternehmen: ${d.werte['s-name']}\nIBAN: ${d.werte['s-iban']}\n\nDie bisherigen Unternehmensdaten werden ersetzt.`, 'Übernehmen')) return;
+  for (const k of TEILEN) if (typeof d.werte[k] === 'string') { $(k).value = d.werte[k]; $(k).dispatchEvent(new Event('input')); }
+  if (typeof d.logo === 'string' && d.logo.startsWith('data:image/')) { merk(dauer, 'logo', d.logo); logoLaden(d.logo); }
+  status('Einstellungen übernommen.');
+};
+
 /* ---------- Start ---------- */
 alle('#tabs button').forEach(b => { b.onclick = () => { seite = b.dataset.t; status(''); zeigen(); scrollTo(0, 0); }; });
 const alt = lies(kurz, 'entwurf', null);
 D = { ...leer(), ...alt?.D }; schritt = alt?.schritt || 0;
 if (D.druck) archiv[D.druck.id] = JSON.parse(JSON.stringify(D));
-felderZeigen(); zeigen();
+linienZeigen(); felderZeigen(); zeigen();
 if (lies(dauer, 'logo', null)) logoLaden(lies(dauer, 'logo', null));
 if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
+// Texterkennung (rund 7 MB) einmal im Hintergrund laden, damit der Scan auch ohne Internet geht
+if ('caches' in window) setTimeout(async () => {
+  try { const c = await caches.open('ausweis-1'); for (const f of ['tesseract.min.js', 'worker.min.js', 'tesseract-core-simd-lstm.wasm.js', 'mrz.traineddata.gz', 'deu.traineddata.gz']) if (!await c.match('scan/' + f)) await c.add('scan/' + f); } catch { /* beim nächsten Start */ }
+}, 2000);
 }

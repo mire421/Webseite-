@@ -1,0 +1,146 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="robots" content="noindex">
+<title>Direktdruck-Test</title>
+<style>
+:root{color-scheme:light dark}
+*{box-sizing:border-box}
+body{margin:0 auto;max-width:640px;padding:16px 16px 60px;font:17px/1.45 -apple-system,system-ui,sans-serif;background:light-dark(#f3f2ee,#12120f);color:light-dark(#171713,#f5f3ea)}
+h1{font-size:28px;margin:4px 0 8px}
+label{display:block;font-weight:600;margin:18px 0 6px}
+input,select,button{width:100%;min-height:50px;font:inherit;border-radius:12px;padding:10px 14px;border:1px solid light-dark(#8d8a7e,#7a776b);background:light-dark(#fff,#1f1f1b);color:inherit}
+button{margin-top:12px;font-weight:700;background:#ffd400;color:#171713;border:0}
+button:disabled{opacity:.5}
+#stand{margin:18px 0 8px;font-weight:700}
+pre{white-space:pre-wrap;overflow-wrap:anywhere;font-size:13px;background:light-dark(#fff,#1f1f1b);padding:12px;border-radius:12px;margin:0}
+[hidden]{display:none!important}
+</style>
+</head>
+<body>
+<h1>Direktdruck-Test</h1>
+<p>Diese Seite in der App „Web Print SDK“ öffnen. Gedruckt werden nur Testzeilen, keine Belege.</p>
+<label for="name">Druckername (Logical Name aus der App)</label>
+<input id="name" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" placeholder="z. B. Printer1">
+<button id="pruefen">1. Verbindung prüfen</button>
+<button id="kurz">2. Kurzer Test (5 cm)</button>
+<button id="lang">3. Langer Test (29 cm)</button>
+<label for="art">Druckart (nur ändern, wenn nichts herauskommt)</label>
+<select id="art"><option value="hex">Direkt</option><option value="bild">Als Bild</option></select>
+<select id="kraft" hidden><option value="normal"></option></select>
+<select id="laenge" hidden><option value="lang"></option></select>
+<div id="stand" role="status">Bereit.</div>
+<pre id="log"></pre>
+<script src="druck.js?v=12"></script>
+<script>
+// Versuch: Druckdaten in kleinen Stücken über Bixolons App „Web Print SDK“ senden.
+// Das nächste Stück geht erst los, wenn das vorige angenommen ist und der Drucker rechnerisch fast fertig ist.
+// So bleiben höchstens rund 40 KB unterwegs, der Empfangsspeicher (etwa 64 KB) kann nicht volllaufen.
+const STUECK = 240;       // Zeilen je Stück (3 cm, 17 KB)
+const TEMPO = 250;        // vorsichtig angenommene Zeilen je Sekunde (gut 31 mm/s, auch bei kaltem Druckkopf)
+const RUECKSTAND = 300;   // so viele Zeilen dürfen noch ungedruckt sein, bevor das nächste Stück folgt
+const WEGE = ['https', 'http', 'wss', 'ws'];
+const PFAD = '//127.0.0.1:18080/WebPrintSDK/';
+let weg = '', nr = Date.now() % 1e6, start = 0;
+const warte = ms => new Promise(ok => setTimeout(ok, ms));
+const stand = s => { $('stand').textContent = s; };
+const log = s => { $('log').textContent += `${((performance.now() - start) / 1000).toFixed(1)} s  ${s}\n`; };
+const merken = (k, v) => { try { if (v === undefined) return localStorage[k] || ''; localStorage[k] = v; } catch { return ''; } };
+$('name').value = merken('direkt-name');
+
+async function post(url, body, frist) {
+  const ab = new AbortController(), t = setTimeout(() => ab.abort(), frist);
+  try {
+    const r = await fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded' }, body, signal: ab.signal });
+    if (r.status === 404) throw new Error('Drucker nicht gefunden (404)');
+    if (!r.ok) throw new Error('Antwort ' + r.status);
+    return JSON.parse(await r.text());
+  } finally { clearTimeout(t); }
+}
+function socket(url, body, frist) {
+  return new Promise((ok, nein) => {
+    let ws; const t = setTimeout(() => { nein(new Error('keine Antwort')); ws?.close(); }, frist);
+    const ende = f => { clearTimeout(t); f(); try { ws.close(); } catch {} };
+    try { ws = new WebSocket(url); } catch (e) { clearTimeout(t); nein(e); return; }
+    ws.onopen = () => ws.send(body);
+    ws.onerror = () => ende(() => nein(new Error('nicht erreichbar')));
+    ws.onclose = () => ende(() => nein(new Error('Verbindung getrennt')));
+    ws.onmessage = m => { try { const r = JSON.parse(m.data); if (!/ready|progress/.test(r.Result)) ende(() => ok(r)); } catch (e) { ende(() => nein(e)); } };
+  });
+}
+// Sendet Funktionen und wartet auf die Rückmeldung der App.
+async function senden(w, funktionen, frist = 30000) {
+  const id = ++nr, body = JSON.stringify({ id, functions: Object.fromEntries(funktionen.map((f, i) => ['func' + i, f])) });
+  const url = w + ':' + PFAD + encodeURIComponent($('name').value.trim()), ende = performance.now() + frist;
+  if (w.startsWith('ws')) return (await socket(url, body, frist)).Result;
+  let r = await post(url, body, frist);
+  while (/ready|progress/.test(r.Result)) {
+    if (performance.now() > ende) throw new Error('keine Rückmeldung');
+    await warte(60);
+    r = await post(url + '/checkStatus', JSON.stringify({ RequestID: r.RequestID ?? id, ResponseID: r.ResponseID, Timeout: 30 }), frist);
+  }
+  return r.Result;
+}
+async function verbinden() {
+  if (weg) return;
+  for (const w of WEGE) {
+    try {
+      const r = await senden(w, [{ checkPrinterStatus: [] }], 7000);
+      log(`${w}: ${r}`);
+      if (/success/i.test(r)) { weg = w; return; }
+    } catch (e) { log(`${w}: ${e.name === 'AbortError' ? 'keine Antwort' : e.message}`); }
+  }
+  throw new Error('Keine Verbindung zum Drucker.');
+}
+const zeilen = max => {
+  function laengentest(r) {
+    r.text('Direktdruck-Test', { size: 36, bold: true });
+    for (let cm = 1; r.hoehe() < max - 260; cm = Math.floor((r.hoehe() + 79) / 80)) {
+      r.bis(cm * 80);
+      r.row(`${cm} cm  Beförderungsentgelt`, 'Fahrausweis', { bold: cm % 5 === 0 });
+      r.text('Hatten Sie bei der Kontrolle eine gültige Zeitkarte', { size: 23 });
+    }
+    r.text('Ende', { size: 36, bold: true });
+  }
+  return render(laengentest, max);
+};
+function hex(c) {
+  const h = c.height, a = c.getContext('2d').getImageData(0, 0, W, h).data, z = [0x1d, 0x76, 0x30, 0, W / 8, 0, h & 255, h >> 8];
+  const b = new Uint8Array(W / 8 * h);
+  for (let n = 0; n < W * h; n++) if (a[n * 4] < 128) b[n >> 3] |= 128 >> (n & 7);
+  return [...z, ...b].map(v => v.toString(16).padStart(2, '0')).join('');
+}
+async function drucken(max) {
+  await verbinden();
+  const stuecke = teilen(zeilen(max), STUECK, STUECK), bild = $('art').value === 'bild';
+  let frei = performance.now(); // wann der Drucker rechnerisch fertig ist
+  for (const [i, c] of stuecke.entries()) {
+    stand(`Druckt … Stück ${i + 1} von ${stuecke.length}`);
+    const pause = frei - performance.now() - RUECKSTAND / TEMPO * 1000;
+    if (pause > 0) await warte(pause);
+    const t = performance.now(), f = bild ? { printBitmap: [c.toDataURL('image/png').split(',')[1], -2, 0, false] } : { directPrintHex: [hex(c)] };
+    const r = await senden(weg, i ? [f] : [{ checkPrinterStatus: [] }, ...(bild ? [] : [{ directPrintHex: ['1b40'] }]), f]);
+    log(`Stück ${i + 1}: ${c.height} Zeilen, ${Math.round(performance.now() - t)} ms, ${r}`);
+    if (!/success/i.test(r)) throw new Error('Drucker meldet: ' + r);
+    frei = Math.max(performance.now(), frei) + c.height / TEMPO * 1000;
+  }
+}
+async function los(tun, fertig) {
+  if (!$('name').value.trim()) { stand('Bitte zuerst den Druckernamen eintragen.'); $('name').focus(); return; }
+  merken('direkt-name', $('name').value.trim());
+  const k = document.querySelectorAll('button,input,select'); k.forEach(b => { b.disabled = true; });
+  start = performance.now(); $('log').textContent = '';
+  log(`Offline-Speicher: ${'serviceWorker' in navigator ? 'ja' : 'nein'}, Teilen: ${navigator.share ? 'ja' : 'nein'}, Kamera: ${navigator.mediaDevices?.getUserMedia ? 'ja' : 'nein'}`);
+  stand('Verbindet …');
+  try { await tun(); stand(fertig); } catch (e) { log('Abbruch: ' + e.message); stand('Hat nicht geklappt: ' + e.message + ' Bitte Screenshot schicken.'); weg = ''; }
+  k.forEach(b => { b.disabled = false; });
+}
+$('name').oninput = () => { weg = ''; };
+$('pruefen').onclick = () => { weg = ''; los(verbinden, 'Verbindung steht.'); };
+$('kurz').onclick = () => los(() => drucken(400), 'Kurzer Test gesendet.');
+$('lang').onclick = () => los(() => drucken(2400), 'Langer Test gesendet.');
+</script>
+</body>
+</html>

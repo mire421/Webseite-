@@ -1,5 +1,5 @@
 {
-const VERSION = 3;
+const VERSION = 4;
 const W = 576; // druckbare Breite des SPP-R310 in Punkten: 72 mm bei 203 dpi
 const $ = id => document.getElementById(id);
 const all = s => [...document.querySelectorAll(s)];
@@ -57,7 +57,7 @@ function render(build) {
       },
       row(a, b, { size = 26, bold = false } = {}) {
         font(size, bold);
-        const right = wrap(b, W * 0.62);
+        const right = wrap(b, W * 0.76);
         const rw = Math.max(...right.map(l => x.measureText(l).width));
         const left = wrap(a, W - rw - 16);
         const h = Math.round(size * 1.28);
@@ -66,6 +66,12 @@ function render(build) {
           x.textAlign = 'right'; right.forEach((l, i) => ink(l, W, y + i * h));
         }
         y += h * Math.max(left.length, right.length);
+      },
+      // Tabellenzeile: erste Spalte links, übrige rechtsbündig an ihrer Kante
+      cols(werte, kanten, { size = 23, bold = false } = {}) {
+        font(size, bold);
+        if (draw) werte.forEach((w, i) => { x.textAlign = i ? 'right' : 'left'; ink(w, kanten[i], y); });
+        y += Math.round(size * 1.28);
       },
       // Gestrichelt statt durchgezogen: Zeilen mit viel Schwarz druckt der Drucker blass.
       line() { y += 12; if (draw) for (let i = 0; i < W; i += 12) x.fillRect(i, y, 6, 2); y += 16; },
@@ -178,56 +184,90 @@ const belege = {
     r.text('Ende des Testbelegs', { size: 23, align: 'center' });
   },
   pruef(r) {
-    const { nr, zeit } = lauf('pruef'), id = `P-${String(nr).padStart(5, '0')}`, v = k => $('p-' + k).value.trim(), betrag = cents(v('betrag'));
+    const { nr, zeit } = lauf('pruef'), v = k => $('p-' + k).value.trim(), e = k => $('s-' + k).value.trim();
+    const id = `${String(zeit.getFullYear()).slice(2)}-${String(nr).padStart(6, '0')}`;
+    const betrag = cents(v('betrag')), geld = betrag === null ? '-' : euro(betrag), offen = v('zahl') === 'Offen';
+    const teil = t => { r.line(); r.text(t, { bold: true }); r.gap(2); };
+    const zeile = (t, w) => { if (w) r.row(t, w); };
     kopf(r);
     r.line();
-    r.text('Prüfbeleg', { size: 40, bold: true, align: 'center' });
-    r.text('TEST – NICHT GÜLTIG', { size: 26, bold: true, align: 'center' });
-    r.line();
-    r.row('Vorgang', id); r.row('Datum', datum(zeit)); r.row('Uhrzeit', uhr(zeit));
-    if (v('linie')) r.row('Linie', v('linie'));
-    if (v('halt')) r.row('Haltestelle', v('halt'));
-    r.line();
-    r.row('Name', [v('vor'), v('nach')].filter(Boolean).join(' ') || '-');
-    if (v('geb')) r.row('Geboren am', v('geb'));
-    const adr = [v('str'), v('ort')].filter(Boolean).join('\n');
-    if (adr) r.row('Anschrift', adr);
-    r.line();
-    r.text('Grund', { size: 25 }); r.text(v('grund'), { bold: true });
-    if (v('bem')) { r.gap(6); r.text('Bemerkung', { size: 25 }); r.text(v('bem')); }
-    r.line();
-    r.row('Betrag', betrag === null ? '-' : euro(betrag), { size: 38, bold: true });
+    r.text(offen ? 'Zahlungsaufforderung' : 'Quittung', { size: 36, bold: true, align: 'center' });
+    r.text('Erhöhtes Beförderungsentgelt', { align: 'center' });
+    r.text('TEST – NICHT GÜLTIG', { bold: true, align: 'center' });
+    r.gap(8);
+    r.row('Beleg-Nr.', id, { size: 32, bold: true });
+    r.text(v('ausf'), { size: 23 });
+
+    teil('Feststellung');
+    r.row('Datum, Uhrzeit', `${datum(zeit)}, ${uhr(zeit)}`);
+    zeile('Linie', v('linie')); zeile('Richtung', v('richt')); zeile('Haltestelle', v('halt')); zeile('Fahrzeug', v('fzg'));
     r.gap(4);
-    r.row('Zahlung', v('zahl'));
-    if (v('nr')) r.row('Prüfernummer', v('nr'));
+    r.row('Grund', v('grund'), { bold: true });
+    zeile('Vorgelegt', v('ticket')); zeile('Bemerkung', v('bem'));
+
+    teil('Fahrgast');
+    r.row('Name', [v('vor'), v('nach')].filter(Boolean).join(' ') || '-');
+    zeile('Geboren am', v('geb'));
+    zeile('Anschrift', [v('str'), v('ort')].filter(Boolean).join('\n'));
+    r.row('Personalien', v('ausw'));
+
+    r.line();
+    r.row(offen ? 'Zu zahlen' : 'Bezahlt', geld, { size: 38, bold: true });
+    if (offen) {
+      r.row('Zahlbar bis', datum(new Date(zeit.getFullYear(), zeit.getMonth(), zeit.getDate() + frist())), { bold: true });
+      r.gap(8);
+      zeile('Empfänger', e('empf')); zeile('IBAN', e('iban')); r.row('Verwendungszweck', id);
+    } else r.row('Zahlungsart', v('zahl') === 'Bar bezahlt' ? 'Bar' : 'Karte');
+
+    if (v('grund') === 'Zeitkarte nicht dabei') {
+      teil('Zeitkarte nachreichen');
+      r.text('Weisen Sie innerhalb einer Woche ab dem Feststellungstag nach, dass Sie bei der Kontrolle eine gültige persönliche Zeitkarte hatten, ermäßigt sich der Betrag auf 7,00 €.', { size: 23 });
+    }
+    if (e('kontakt')) {
+      teil('Fragen oder Einspruch');
+      r.text(e('kontakt'), { size: 25 });
+      r.text('Bitte immer die Beleg-Nr. angeben.', { size: 23 });
+    }
+    if (v('ausf') !== 'Für den Fahrgast') {
+      r.gap(80);
+      r.line();
+      r.text('Unterschrift Fahrgast (Beleg erhalten)', { size: 23 });
+    }
+    r.line();
+    zeile('Prüfpersonal Nr.', v('nr'));
     // Bewusst ohne Personendaten im QR-Code
-    r.qr(`TEST ${id} | ${datum(zeit)} ${uhr(zeit)} | ${betrag === null ? '-' : euro(betrag)}`);
-    fuss(r);
+    r.qr(`TEST ${id} | ${datum(zeit)} ${uhr(zeit)} | ${geld}`);
+    if (e('dse')) r.text(e('dse'), { size: 23, align: 'center' });
   },
   bon(r) {
-    const { nr, zeit } = lauf('bon'), s = summe();
+    const { nr, zeit } = lauf('bon'), s = summe(), zahl = c => euro(c).replace(' €', ''), code = { 19: 'A', 7: 'B' };
     kopf(r);
-    r.text('TESTBON', { size: 26, bold: true, align: 'center' });
+    r.text('TESTBON', { bold: true, align: 'center' });
     r.gap(8);
-    r.row(`Bon ${String(nr).padStart(5, '0')}`, `${datum(zeit)} ${uhr(zeit)}`, { size: 25 });
+    r.row(`Bon-Nr. ${String(nr).padStart(6, '0')}`, `${datum(zeit)}  ${uhr(zeit)}`, { size: 23 });
     r.line();
+    r.row('Artikel', 'EUR', { size: 23 });
+    r.gap(4);
     for (const p of posten) {
       const c = cents(p.preis);
       if (c === null || !(p.n > 0)) continue;
-      r.row(`${p.n} x ${p.name || 'Artikel'}`, euro(p.n * c));
-      if (p.n > 1) r.text(`   Einzelpreis ${euro(c)}`, { size: 23 });
+      r.row(p.name || 'Artikel', `${zahl(p.n * c)} ${code[p.mwst]}`);
+      if (p.n > 1) r.text(`${p.n} x ${zahl(c)}`, { size: 23 });
     }
     r.line();
-    r.row('Summe', euro(s.total), { size: 38, bold: true });
-    r.gap(6);
-    r.row('Zahlung', $('b-zahl').value);
-    const g = cents($('b-geg').value);
-    if ($('b-zahl').value === 'Bar' && g !== null && g >= s.total) { r.row('Gegeben', euro(g)); r.row('Rückgeld', euro(g - s.total)); }
+    r.row('Summe EUR', zahl(s.total), { size: 38, bold: true });
+    r.gap(4);
+    const g = cents($('b-geg').value), bar = $('b-zahl').value === 'Bar';
+    if (bar && g !== null && g >= s.total) { r.row('Bar', zahl(g)); r.row('Rückgeld', zahl(g - s.total)); }
+    else r.row(bar ? 'Bar' : 'Kartenzahlung', zahl(s.total));
     r.line();
+    const k = [0, 260, 410, W];
+    r.cols(['MwSt.', 'Netto', 'Steuer', 'Brutto'], k);
     for (const satz of [19, 7]) if (s.brutto[satz]) {
       const netto = Math.round(s.brutto[satz] * 100 / (100 + satz));
-      r.row(`Netto ${satz} %`, euro(netto), { size: 23 }); r.row(`MwSt. ${satz} %`, euro(s.brutto[satz] - netto), { size: 23 });
+      r.cols([`${code[satz]}  ${satz} %`, zahl(netto), zahl(s.brutto[satz] - netto), zahl(s.brutto[satz])], k);
     }
+    r.line();
     fuss(r);
   },
   text(r) {
@@ -237,6 +277,8 @@ const belege = {
     if ($('x-qr').value.trim()) r.qr($('x-qr').value.trim());
   }
 };
+// Zahlungsfrist in Tagen; ungültige Eingaben fängt fehler() vor dem Druck ab.
+const frist = () => { const n = Number($('s-frist').value); return Number.isInteger(n) && n >= 1 && n <= 90 ? n : 14; };
 function summe() {
   const s = { total: 0, brutto: { 19: 0, 7: 0 } };
   for (const p of posten) { const c = cents(p.preis); if (c !== null && p.n > 0) { s.total += p.n * c; s.brutto[p.mwst] += p.n * c; } }
@@ -244,6 +286,7 @@ function summe() {
 }
 function fehler() {
   if (tab === 'pruef' && cents($('p-betrag').value) === null) return 'Bitte einen gültigen Betrag eingeben, zum Beispiel 60,00.';
+  if (tab === 'pruef' && Number($('s-frist').value) !== frist()) return 'Bitte eine Zahlungsfrist von 1 bis 90 Tagen einstellen.';
   if (tab === 'bon') {
     if (!posten.length) return 'Bitte mindestens einen Artikel eintragen.';
     if (posten.some(p => cents(p.preis) === null || !Number.isInteger(p.n) || p.n < 1)) return 'Bitte bei jedem Artikel Menge und Preis prüfen.';
@@ -293,7 +336,12 @@ all('[data-neu]').forEach(b => {
   b.onclick = () => {
     const art = b.dataset.neu;
     delete stand[art];
-    if (art === 'pruef') { const nr = $('p-nr').value; $('f-pruef').reset(); $('p-nr').value = nr; }
+    if (art === 'pruef') {
+      // Angaben zur Fahrt bleiben stehen, Personendaten werden gelöscht.
+      const bleibt = ['p-nr', 'p-linie', 'p-richt', 'p-fzg', 'p-halt'].map(i => [i, $(i).value]);
+      $('f-pruef').reset();
+      bleibt.forEach(([i, w]) => { $(i).value = w; });
+    }
     else { posten = [{ n: 1, name: '', preis: '', mwst: 19 }]; $('b-geg').value = ''; postenZeigen(); }
     bald(); scrollTo(0, 0);
   };
@@ -302,7 +350,7 @@ $('f-pruef').onsubmit = e => e.preventDefault();
 document.addEventListener('input', bald);
 
 // Einstellungen merken, niemals Personendaten
-for (const id of ['s-name', 's-adr', 's-fuss', 'format', 'kraft']) {
+for (const id of ['s-name', 's-adr', 's-fuss', 's-empf', 's-iban', 's-frist', 's-kontakt', 's-dse', 'format', 'kraft']) {
   const key = { format: 'format-v2', kraft: 'kraft-v3' }[id] || id; // alte Auswahl aus früheren Versionen verwerfen
   $(id).value = load(key, $(id).value);
   $(id).addEventListener('input', () => save(key, $(id).value));
@@ -371,4 +419,5 @@ $('kopieren').onclick = async () => {
 
 postenZeigen();
 wechseln('test');
+if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
 }

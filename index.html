@@ -10,7 +10,7 @@
 <link rel="apple-touch-icon" href="icon-180.png">
 <link rel="icon" href="icon-180.png">
 <link rel="manifest" href="manifest.webmanifest">
-<link rel="stylesheet" href="style.css?v=3">
+<link rel="stylesheet" href="style.css?v=4">
 </head>
 <body>
 <header>
@@ -26,11 +26,11 @@
 <main>
 <div class="form">
   <section data-view="test">
-    <h2>Testbeleg drucken (Version 3)</h2>
+    <h2>Testbeleg drucken (Version 4)</h2>
     <ol>
       <li>Drucker einschalten und in den iPhone-Einstellungen unter Bluetooth koppeln.</li>
       <li>Unten auf „Drucken“ tippen und im Menü mPrint wählen.</li>
-      <li>Schrift A, B oder C aussuchen und unten unter „Schrift, Kopfzeile und Logo“ einstellen.</li>
+      <li>Schrift A, B oder C aussuchen und unten unter „Einstellungen“ einstellen.</li>
     </ol>
     <h3>Was ist herausgekommen?</h3>
     <div id="fragen"></div>
@@ -43,33 +43,47 @@
   <section data-view="pruef" hidden>
     <h2>Prüfbeleg</h2>
     <form id="f-pruef" autocomplete="off">
-      <div class="two">
-        <label>Vorname<input id="p-vor" autocapitalize="words"></label>
-        <label>Nachname<input id="p-nach" autocapitalize="words"></label>
-      </div>
-      <label>Geburtsdatum<input id="p-geb" inputmode="numeric" placeholder="TT.MM.JJJJ"></label>
-      <label>Straße und Hausnummer<input id="p-str"></label>
-      <label>PLZ und Ort<input id="p-ort"></label>
+      <h3>Fahrt</h3>
       <div class="two">
         <label>Linie<input id="p-linie"></label>
-        <label>Haltestelle<input id="p-halt"></label>
+        <label>Fahrzeug-Nr.<input id="p-fzg"></label>
       </div>
+      <label>Richtung<input id="p-richt"></label>
+      <label>Haltestelle<input id="p-halt"></label>
+      <h3>Feststellung</h3>
       <label>Grund<select id="p-grund">
         <option>Kein Fahrausweis</option>
         <option>Fahrausweis nicht entwertet</option>
-        <option>Fahrausweis ungültig oder abgelaufen</option>
+        <option>Fahrausweis ungültig</option>
+        <option>Fahrausweis abgelaufen</option>
         <option>Falscher Geltungsbereich</option>
         <option>Zeitkarte nicht dabei</option>
         <option>Sonstiges</option>
       </select></label>
+      <label>Vorgelegter Fahrausweis (freiwillig)<input id="p-ticket" placeholder="z. B. Einzelfahrt Zone A"></label>
+      <label>Bemerkung (freiwillig)<textarea id="p-bem" rows="2"></textarea></label>
+      <h3>Fahrgast</h3>
+      <div class="two">
+        <label>Vorname<input id="p-vor" autocapitalize="words"></label>
+        <label>Nachname<input id="p-nach" autocapitalize="words"></label>
+      </div>
+      <label>Geburtsdatum<input id="p-geb" inputmode="text" placeholder="TT.MM.JJJJ"></label>
+      <label>Straße und Hausnummer<input id="p-str"></label>
+      <label>PLZ und Ort<input id="p-ort"></label>
+      <label>Personalien geprüft mit<select id="p-ausw">
+        <option>Personalausweis</option><option>Reisepass</option><option>Aufenthaltstitel</option><option>Führerschein</option><option>Eigene Angaben</option><option>Polizei</option>
+      </select></label>
+      <h3>Zahlung</h3>
       <div class="two">
         <label>Betrag in Euro<input id="p-betrag" inputmode="decimal" value="60,00"></label>
-        <label>Zahlung<select id="p-zahl"><option>Offen</option><option>Bar bezahlt</option><option>Mit Karte bezahlt</option></select></label>
+        <label>Status<select id="p-zahl"><option>Offen</option><option>Bar bezahlt</option><option>Mit Karte bezahlt</option></select></label>
       </div>
-      <label>Bemerkung<textarea id="p-bem" rows="2"></textarea></label>
-      <label>Prüfernummer<input id="p-nr"></label>
+      <div class="two">
+        <label>Prüfpersonal-Nr.<input id="p-nr"></label>
+        <label>Ausfertigung<select id="p-ausf"><option>Für den Fahrgast</option><option>Für das Unternehmen</option></select></label>
+      </div>
     </form>
-    <p class="hint">Diese Personendaten werden nicht gespeichert. Beim Schließen der App sind sie weg.</p>
+    <p class="hint">Die Ausfertigung „Für das Unternehmen“ hat ein Unterschriftsfeld und behält dieselbe Belegnummer. Personendaten speichert die App nicht.</p>
     <button type="button" class="second" data-neu="pruef">Neuer Beleg</button>
   </section>
 
@@ -92,11 +106,20 @@
   </section>
 
   <details>
-    <summary>Schrift, Kopfzeile und Logo</summary>
+    <summary>Einstellungen</summary>
     <label>Schrift<select id="kraft"><option value="fein">A Fein</option><option value="normal" selected>B Normal</option><option value="kraeftig">C Kräftig</option></select></label>
     <label>Name<input id="s-name" value="Musterbetrieb"></label>
     <label>Adresse<textarea id="s-adr" rows="2">Musterstraße 1
 12345 Musterstadt</textarea></label>
+    <h3>Angaben für den Prüfbeleg</h3>
+    <label>Zahlungsempfänger<input id="s-empf" value="Musterbetrieb"></label>
+    <label>IBAN<input id="s-iban" value="DE00 0000 0000 0000 0000 00" autocapitalize="characters"></label>
+    <label>Zahlungsfrist in Tagen<input id="s-frist" inputmode="numeric" value="14"></label>
+    <label>Kontakt für Fragen und Einspruch<textarea id="s-kontakt" rows="3">Kundenservice Musterbetrieb
+Musterstraße 1, 12345 Musterstadt
+service@example.com</textarea></label>
+    <label>Hinweis zum Datenschutz<input id="s-dse" value="Datenschutz: www.example.com"></label>
+    <h3>Kassenbon und Logo</h3>
     <label>Fußzeile<input id="s-fuss" value="Vielen Dank"></label>
     <label>Logo (Bild)<input id="s-logo" type="file" accept="image/*"></label>
     <button type="button" class="second" id="logo-weg" hidden>Logo entfernen</button>
@@ -116,7 +139,7 @@
     <button type="button" id="drucken">Drucken</button>
   </div>
 </footer>
-<script src="qrcode.js"></script>
-<script src="app.js?v=3"></script>
+<script src="qrcode.js?v=4"></script>
+<script src="app.js?v=4"></script>
 </body>
 </html>

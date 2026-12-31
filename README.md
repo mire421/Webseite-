@@ -6,6 +6,7 @@ Testversion einer Web-App für iPhone und Bixolon SPP-R310: Testbeleg, Prüfbele
 2. Beleg ausfüllen und auf „Drucken“ tippen.
 3. Im Teilen-Menü mPrint wählen.
 
+Nach dem ersten Öffnen läuft die App auch ohne Internet (`sw.js`).
 Die App hat keinen Server. Eingaben bleiben auf dem Gerät. Personendaten im Prüfbeleg werden nicht gespeichert.
 Alle Prüfbelege und Kassenbons sind in dieser Version als Test gekennzeichnet.
 

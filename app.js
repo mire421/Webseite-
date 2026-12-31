@@ -1,5 +1,5 @@
 {
-const VERSION = 5;
+const VERSION = 6;
 const alle = s => [...document.querySelectorAll(s)];
 const esc = s => String(s).replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
 const lies = (sp, k, d) => { try { return JSON.parse(sp.getItem(k)) ?? d; } catch { return d; } };
@@ -126,11 +126,12 @@ const pruefbeleg = (d, { firma = false, zweit = false } = {}) => r => {
   }
   if (e('recht')) { r.text('Rechtlicher Hinweis', { bold: true }); absatz(e('recht')); }
   if (e('dse2')) { r.text('Datenschutz', { bold: true }); absatz(e('dse2')); }
-  if ($('s-fahrt').checked) absatz('Gültig als Fahrausweis bis Fahrtende', { bold: true, align: 'center' });
   if (firma) { r.gap(90); r.line(); r.text('Unterschrift Fahrgast (Beleg erhalten)', { size: 23 }); }
   r.line();
   TEST(r);
   r.text(`${id}, ${datum(zeit)} ${uhr(zeit)}`, { size: 23, align: 'center' });
+  r.gap(8);
+  r.text('Gültig als Fahrausweis bis Fahrtende', { bold: true, align: 'center' });
 };
 
 const stornobeleg = b => r => {
@@ -354,8 +355,6 @@ for (const id of ['s-pruefer', 's-name', 's-adr', 's-betrag', 's-frist', 's-nach
   $(id).addEventListener('input', () => { merk(dauer, k, $(id).value); if (id === 's-betrag' && !D.druck) { D.betrag = $(id).value; sichern(); felderZeigen(); } });
 }
 for (const [id, s] of [['s-frist', 14], ['s-nachweis', 7]]) $(id).addEventListener('change', () => { if (Number(e(id.slice(2))) !== tage(id.slice(2), s)) { $(id).value = s; merk(dauer, id, String(s)); status(`Erlaubt sind 1 bis 90 Tage. Zurückgesetzt auf ${s}.`); } });
-$('s-fahrt').checked = lies(dauer, 's-fahrt', false);
-$('s-fahrt').onchange = () => merk(dauer, 's-fahrt', $('s-fahrt').checked);
 $('testdruck').onclick = () => drucken(testbeleg, 'testbeleg');
 $('version').textContent = `Prüfdienst, Version ${VERSION}. Alle Belege sind als Test gekennzeichnet.`;
 function logoLaden(url) {

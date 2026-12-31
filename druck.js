@@ -2,11 +2,17 @@
 const W = 576; // druckbare Breite in Punkten: 72 mm bei 203 dpi
 const $ = id => document.getElementById(id);
 
+// Ab etwa 3040 Zeilen druckte der SPP-R310 das Ende des Bildes mitten in den Beleg und überschrieb
+// dort Text. Längere Belege werden deshalb schrittweise enger gesetzt, mit Abstand zur Grenze.
+const MAX_ZEILEN = 2850;
+
 /* ---------- Druckbild ---------- */
 function render(build) {
   const c = document.createElement('canvas');
   const x = c.getContext('2d', { willReadFrequently: true });
   // Erst messen, dann zeichnen: so passt die Papierlänge genau.
+  let k = 1; // Satzdichte: 1 = normal, kleiner = enger
+  const eng = n => Math.round(n * k), gr = n => n > 26 ? n : eng(n); // Überschriften und Beträge bleiben groß
   const pass = draw => {
     let y = 20;
     let stil = $('kraft').value; // fein, normal oder kraeftig
@@ -31,16 +37,16 @@ function render(build) {
       return out;
     };
     const r = {
-      gap(n = 14) { y += n; },
+      gap(n = 14) { y += eng(n); },
       stil(s) { stil = s; },
       text(s, { size = 26, bold = false, align = 'left' } = {}) {
-        font(size, bold);
+        size = gr(size); font(size, bold);
         x.textAlign = align;
         const px = align === 'center' ? W / 2 : align === 'right' ? W : 0;
         for (const l of wrap(s, W)) { if (draw) ink(l, px, y); y += Math.round(size * 1.28); }
       },
       row(a, b, { size = 26, bold = false } = {}) {
-        font(size, bold);
+        size = gr(size); font(size, bold);
         const right = wrap(b, W * 0.76);
         const rw = Math.max(...right.map(l => x.measureText(l).width));
         const left = wrap(a, W - rw - 16);
@@ -54,11 +60,11 @@ function render(build) {
       // Feld wie auf Prüfbelegen üblich: Bezeichnung links, Wert in fester Spalte
       feld(name, wert, { bold = false, X = 226 } = {}) {
         if (!wert) return;
-        font(23, false); const links = wrap(name, X - 12);
-        if (draw) { x.textAlign = 'left'; links.forEach((l, i) => ink(l, 0, y + 3 + i * 30)); }
-        font(26, bold); const rechts = wrap(wert, W - X);
-        if (draw) rechts.forEach((l, i) => ink(l, X, y + i * 33));
-        y += Math.max(links.length * 30, rechts.length * 33) + 3;
+        font(eng(23), false); const links = wrap(name, X - 12);
+        if (draw) { x.textAlign = 'left'; links.forEach((l, i) => ink(l, 0, y + eng(3) + i * eng(30))); }
+        font(eng(26), bold); const rechts = wrap(wert, W - X);
+        if (draw) rechts.forEach((l, i) => ink(l, X, y + i * eng(33)));
+        y += Math.max(links.length * eng(30), rechts.length * eng(33)) + eng(3);
       },
       // Tabellenzeile: erste Spalte links, übrige rechtsbündig an ihrer Kante
       cols(werte, kanten, { size = 23, bold = false } = {}) {
@@ -67,7 +73,7 @@ function render(build) {
         y += Math.round(size * 1.28);
       },
       // Gestrichelt statt durchgezogen: Zeilen mit viel Schwarz druckt der Drucker blass.
-      line() { y += 12; if (draw) for (let i = 0; i < W; i += 12) x.fillRect(i, y, 6, 2); y += 16; },
+      line() { y += eng(12); if (draw) for (let i = 0; i < W; i += 12) x.fillRect(i, y, 6, 2); y += eng(16); },
       rect(rx, ry, w, h) { if (draw) x.fillRect(rx, y + ry, w, h); },
       logo(img) {
         const f = Math.min(400 / img.width, 200 / img.height, 1), w = Math.round(img.width * f), h = Math.round(img.height * f);
@@ -87,7 +93,8 @@ function render(build) {
     build(r);
     return y + 130; // Vorschub, damit die Abrisskante nicht im Text liegt
   };
-  const h = Math.ceil(pass(false));
+  let h = Math.ceil(pass(false));
+  while (h > MAX_ZEILEN && k > 0.77) { k -= 0.02; h = Math.ceil(pass(false)); }
   c.width = W; c.height = h;
   x.fillStyle = '#fff'; x.fillRect(0, 0, W, h);
   pass(true);

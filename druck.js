@@ -10,7 +10,7 @@ const TEIL = 860;
 const MAX_ZEILEN = 1500;
 
 /* ---------- Druckbild ---------- */
-function render(build) {
+function render(build, max = MAX_ZEILEN) {
   const c = document.createElement('canvas');
   const x = c.getContext('2d', { willReadFrequently: true });
   // Erst messen, dann zeichnen: so passt die Papierlänge genau.
@@ -40,6 +40,8 @@ function render(build) {
       return out;
     };
     const r = {
+      hoehe: () => y,
+      bis(n) { y = Math.max(y, n); },
       gap(n = 14) { y += eng(n); },
       stil(s) { stil = s; },
       text(s, { size = 26, bold = false, align = 'left' } = {}) {
@@ -97,7 +99,7 @@ function render(build) {
     return y + 130; // Vorschub, damit die Abrisskante nicht im Text liegt
   };
   let h = Math.ceil(pass(false));
-  while (h > MAX_ZEILEN && k > 0.77) { k -= 0.02; h = Math.ceil(pass(false)); }
+  while (build.name !== 'laengentest' && h > max && k > 0.77) { k -= 0.02; h = Math.ceil(pass(false)); }
   c.width = W; c.height = h;
   x.fillStyle = '#fff'; x.fillRect(0, 0, W, h);
   pass(true);

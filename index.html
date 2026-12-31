@@ -10,7 +10,7 @@
 <link rel="apple-touch-icon" href="icon-180.png">
 <link rel="icon" href="icon-180.png">
 <link rel="manifest" href="manifest.webmanifest">
-<link rel="stylesheet" href="style.css">
+<link rel="stylesheet" href="style.css?v=2">
 </head>
 <body>
 <header>
@@ -26,7 +26,7 @@
 <main>
 <div class="form">
   <section data-view="test">
-    <h2>Testbeleg drucken</h2>
+    <h2>Testbeleg drucken (Version 2)</h2>
     <ol>
       <li>Drucker einschalten und in den iPhone-Einstellungen unter Bluetooth koppeln.</li>
       <li>Unten auf „Drucken“ tippen und im Menü mPrint wählen.</li>
@@ -92,7 +92,8 @@
   </section>
 
   <details>
-    <summary>Kopfzeile, Fußzeile und Logo</summary>
+    <summary>Druckstärke, Kopfzeile und Logo</summary>
+    <label>Druckstärke<select id="kraft"><option value="0">Schrift normal</option><option value="1" selected>Schrift kräftig</option><option value="2">Schrift sehr kräftig</option></select></label>
     <label>Name<input id="s-name" value="Musterbetrieb"></label>
     <label>Adresse<textarea id="s-adr" rows="2">Musterstraße 1
 12345 Musterstadt</textarea></label>
@@ -111,11 +112,11 @@
 <footer>
   <p id="status" role="status"></p>
   <div>
-    <select id="format" aria-label="Dateiformat"><option value="pdf">PDF</option><option value="png">Bild</option></select>
+    <select id="format" aria-label="Dateiformat"><option value="png">Bild</option><option value="pdf">PDF</option></select>
     <button type="button" id="drucken">Drucken</button>
   </div>
 </footer>
 <script src="qrcode.js"></script>
-<script src="app.js"></script>
+<script src="app.js?v=2"></script>
 </body>
 </html>

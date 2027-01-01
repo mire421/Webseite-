@@ -1,5 +1,5 @@
 {
-const VERSION = 12;
+const VERSION = 13;
 const alle = s => [...document.querySelectorAll(s)];
 const esc = s => String(s).replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
 const lies = (sp, k, d) => { try { return JSON.parse(sp.getItem(k)) ?? d; } catch { return d; } };
@@ -40,7 +40,7 @@ const NOTIZ = ['Ausweis verweigert', 'Polizei hinzugezogen', 'Fahrgast einsichti
 const FAHRT = ['linie', 'richtung', 'fahrzeug', 'halt'];
 const e = id => $('s-' + id).value.trim();
 const tage = (id, sonst) => { const n = Number(e(id)); return Number.isInteger(n) && n >= 1 && n <= 90 ? n : sonst; };
-const leer = () => ({ linie: '', richtung: '', fahrzeug: '', halt: '', einstieg: '', grund: '', ticket: '', eingezogen: 'Nein', bemerkung: '', ausweis: 'Personalausweis', nachname: '', vorname: '', geburt: '', strasse: '', plz: '', ort: '', betrag: e('betrag'), zahlung: WAHL.zahlung[0], gezahlt: '', teilart: 'Bar', ortAuto: false, firma: false, druck: null });
+const leer = () => ({ linie: '', richtung: '', fahrzeug: '', halt: '', einstieg: '', grund: '', ticket: '', eingezogen: 'Nein', bemerkung: '', ausweis: 'Personalausweis', nachname: '', vorname: '', geburt: '', strasse: '', plz: '', ort: '', betrag: e('betrag'), zahlung: WAHL.zahlung[0], gezahlt: '', teilart: 'Bar', ortAuto: false, firma: false, gastOffen: false, druck: null });
 let D, schritt = 0, seite = 'erfassen', logo = null;
 if (lies(dauer, 'stand', 0) < 6) { // einmalig: Testlogo und Testbelege der Vorversionen entfernen
   for (const k of ['logo', 'schicht']) dauer.removeItem(k);
@@ -78,19 +78,25 @@ function geld(d) {
 }
 
 /* ---------- Belege ---------- */
-function kopf(r) {
-  if (logo) r.logo(logo);
+function kopf(r, mitLogo = true) {
+  if (logo && mitLogo) r.logo(logo);
   if (e('name')) r.text(e('name'), { size: 34, bold: true, align: 'center' });
   if (e('adr')) r.text(e('adr'), { size: 23, align: 'center' });
   r.gap(6);
 }
 const TEST = r => r.text('TEST – NICHT GÜLTIG', { bold: true, align: 'center' });
 
-// Übergelaufen ist der Speicher des SPP-R310 bisher frühestens nach etwa 1850 Zeilen (23 cm), im Längentest nach etwa 1980.
-// Kompakt ist erprobt, Mittel bleibt knapp 100 Zeilen darunter, Lang verrutscht beim ersten Druck.
-const LAENGE = { kompakt: 1500, mittel: 1760, lang: 2350 };
-const zeilen = () => LAENGE[$('laenge').value];
-const pruefbeleg = (d, o) => ($('laenge').value === 'lang' ? belegLang : belegKurz)(d, o);
+// Ein Beleg von 29 cm verrutscht auf dem SPP-R310 als erster Druck nach einer Pause, direkt nach einem anderen kommt er sauber.
+// Deshalb druckt „Lang“ zuerst die kurze Ausfertigung für das Unternehmen und danach den langen Beleg für den Fahrgast.
+// Liegt der letzte Druck zu lange zurück, wird jeder Beleg kompakt gedruckt (erprobt, höchstens 1500 Zeilen).
+const LANG = 2350, PAUSE = 3 * 60000;
+const langGewaehlt = () => $('laenge').value === 'lang';
+const warm = () => Math.abs(Date.now() - lies(dauer, 'druckzeit', 0)) < PAUSE;
+function pruefbeleg(d, o = {}, lang = langGewaehlt() && warm()) {
+  const bau = (lang && !o.firma ? belegLang : belegKurz)(d, o);
+  bau.zeilen = lang && !o.firma ? LANG : MAX_ZEILEN;
+  return bau;
+}
 
 const belegLang = (d, { firma = false, zweit = false } = {}) => r => {
   const zeit = d.druck ? new Date(d.druck.zeit) : new Date(), id = d.druck?.id || naechste(zeit), test = d.druck ? d.druck.test : imTest(), g = geld(d), offen = g.rest > 0;
@@ -168,7 +174,7 @@ const belegLang = (d, { firma = false, zweit = false } = {}) => r => {
 const belegKurz = (d, { firma = false, zweit = false } = {}) => r => {
   const zeit = d.druck ? new Date(d.druck.zeit) : new Date(), id = d.druck?.id || naechste(zeit), test = d.druck ? d.druck.test : imTest(), g = geld(d), offen = g.rest > 0;
   const absatz = (t, o = {}) => { if (t) { r.text(t, { size: 25, ...o }); r.gap(12); } };
-  kopf(r);
+  kopf(r, !langGewaehlt()); // bei „Lang“ ist der kurze Beleg der erste Druck und muss sicher passen
   r.gap(10);
   r.text(offen ? 'Zahlungsaufforderung' : 'Quittung', { size: 38, bold: true, align: 'center' });
   r.text('zur Fahrausweisprüfung, Beleg-Nr.', { align: 'center' });
@@ -272,13 +278,14 @@ const testbeleg = r => {
 };
 
 /* ---------- Drucken über das Teilen-Menü ---------- */
+const druckbild = bau => render(bau, bau.zeilen);
 const status = s => { $('status').textContent = s; };
 // Alles vor navigator.share läuft ohne Warten: Safari erlaubt Teilen nur direkt nach dem Tippen.
 // Ergebnis: true = vollständig, 'teil' = nach mindestens einem Teil abgebrochen, false = nichts übergeben
 async function drucken(bau, name, mehrteilig = false) {
   let dateien;
   try {
-    const pdf = $('format').value !== 'png', bild = render(bau, zeilen()), seiten = $('format').value === 'pdf-seiten', t = mehrteilig && !seiten ? teilen(bild) : [bild];
+    const pdf = $('format').value !== 'png', bild = druckbild(bau), seiten = $('format').value === 'pdf-seiten', t = mehrteilig && !seiten ? teilen(bild) : [bild];
     dateien = t.map((c, i) => new File([pdf ? pdfBytes(...(seiten ? teilen(c, 480, 480) : [c])) : pngBytes(c)], `${name}${t.length > 1 ? `-teil${i + 1}` : ''}.${pdf ? 'pdf' : 'png'}`, { type: pdf ? 'application/pdf' : 'image/png' }));
   } catch { status('Der Beleg lässt sich nicht erzeugen.'); return false; }
   const n = dateien.length;
@@ -289,6 +296,7 @@ async function drucken(bau, name, mehrteilig = false) {
     if (await uebergeben(dateien[i])) i++;
     else if (!i) return false;
   }
+  merk(dauer, 'druckzeit', Date.now());
   return true;
 }
 async function uebergeben(datei) {
@@ -379,12 +387,15 @@ function zeigen() {
     alle('[data-schritt]').forEach(s => { s.hidden = +s.dataset.schritt !== schritt; });
     $('zurueck').hidden = schritt === 0 || !!D.druck;
     $('aktion').classList.toggle('eins', $('zurueck').hidden);
-    $('weiter').textContent = D.druck ? 'Nächster Fahrgast' : schritt === 4 ? 'Beleg drucken' : schritt === 3 ? 'Beleg ansehen' : 'Weiter';
+    $('weiter').textContent = D.gastOffen ? '2 von 2: Beleg für Fahrgast' : D.druck ? 'Nächster Fahrgast' : schritt === 4 ? langGewaehlt() ? '1 von 2 drucken' : 'Beleg drucken' : schritt === 3 ? 'Beleg ansehen' : 'Weiter';
     $('e-nr').textContent = D.druck?.id || naechste(new Date());
     $('fertig').hidden = !D.druck;
-    if (D.druck) $('fertig-text').textContent = `Beleg ${D.druck.id} wurde übergeben.`;
+    $('reihenfolge').hidden = !!D.druck || !langGewaehlt();
+    $('firma').textContent = D.firma ? 'Ausfertigung noch einmal drucken' : 'Ausfertigung für das Unternehmen';
+    $('ohne').hidden = !D.gastOffen; $('nochmal').hidden = D.gastOffen;
+    if (D.druck) $('fertig-text').textContent = D.gastOffen ? `Ausfertigung ${D.druck.id} für das Unternehmen wurde übergeben. Jetzt gleich den Beleg für den Fahrgast drucken.` : `Beleg ${D.druck.id} wurde übergeben.`;
     auswahlZeigen(); zuletztZeigen();
-    if (schritt === 4) $('bild').src = render(pruefbeleg(D), zeilen()).toDataURL('image/png');
+    if (schritt === 4) $('bild').src = druckbild(pruefbeleg(D, {}, langGewaehlt())).toDataURL('image/png');
   }
   if (seite === 'schicht') schichtZeigen();
   if (seite === 'mehr') betriebZeigen();
@@ -461,6 +472,15 @@ alle('input[data-d]').forEach(i => i.addEventListener('keydown', ev => {
 alle('#schritte button').forEach(b => { b.onclick = () => gehe(+b.dataset.s); });
 $('zurueck').onclick = () => gehe(schritt - 1);
 $('weiter').onclick = async () => {
+  if (D.gastOffen) {
+    const d = D, kurzer = !warm();
+    if (await drucken(pruefbeleg(d), 'beleg-' + d.druck.id) !== true) return;
+    d.gastOffen = false;
+    if (D !== d) return;
+    sichern(); zeigen(); scrollTo(0, 0);
+    if (kurzer) status('Der Drucker hatte Pause, deshalb kam der Beleg sicherheitshalber kompakt.');
+    return;
+  }
   if (D.druck) {
     if (!D.druck.test && !D.firma && !await fragen('Ausfertigung fehlt noch', 'Die Ausfertigung für das Unternehmen ist nicht gedruckt. Danach sind die Personendaten gelöscht.', 'Trotzdem weiter')) return;
     return neuerFahrgast();
@@ -470,8 +490,10 @@ $('weiter').onclick = async () => {
   if (f) { gehe(f[0]); return status(f[1]); }
   const zeit = new Date();
   const test = imTest();
+  const zuerstFirma = langGewaehlt();
   D.druck = { id: naechste(zeit), zeit: zeit.getTime(), test };
-  if (!await drucken(pruefbeleg(D), 'beleg-' + D.druck.id)) { D.druck = null; return; }
+  if (!await drucken(pruefbeleg(D, { firma: zuerstFirma }), `beleg-${D.druck.id}${zuerstFirma ? '-unternehmen' : ''}`)) { D.druck = null; return; }
+  if (zuerstFirma) D.firma = D.gastOffen = true;
   const zaehler = test ? 'nr-test' : 'nr-scharf';
   merk(dauer, zaehler, lies(dauer, zaehler, 1) + 1);
   if (test) { sichern(); zeigen(); scrollTo(0, 0); return; } // Testbelege zählen nicht zur Schicht
@@ -482,11 +504,12 @@ $('weiter').onclick = async () => {
   archiv[D.druck.id] = JSON.parse(JSON.stringify(D));
   zuletztMerken(); sichern(); zeigen(); scrollTo(0, 0);
 };
-$('firma').onclick = async () => { const d = D; if (await drucken(pruefbeleg(d, { firma: true }), `beleg-${d.druck.id}-unternehmen`) === true) { d.firma = true; if (D === d) sichern(); } };
+$('firma').onclick = async () => { const d = D; if (await drucken(pruefbeleg(d, { firma: true }), `beleg-${d.druck.id}-unternehmen`) === true) { d.firma = true; if (D === d) { sichern(); zeigen(); } } };
 $('nochmal').onclick = () => drucken(pruefbeleg(D, { zweit: true }), `beleg-${D.druck.id}-zweitschrift`);
+$('ohne').onclick = () => { D.gastOffen = false; sichern(); zeigen(); scrollTo(0, 0); };
 $('korrigieren').onclick = async () => {
   if (!await stornieren(D.druck.id)) return;
-  D.druck = null; D.firma = false; schritt = 0; sichern(); zeigen(); scrollTo(0, 0);
+  D.druck = null; D.firma = D.gastOffen = false; schritt = 0; sichern(); zeigen(); scrollTo(0, 0);
   status('Storniert. Angaben ändern und neu drucken, der Beleg bekommt eine neue Nummer.');
 };
 async function stornieren(id) {
@@ -534,6 +557,7 @@ $('beenden').onclick = async () => {
 for (const id of ['s-pruefer', 's-name', 's-adr', 's-betrag', 's-frist', 's-nachweis', 's-empf', 's-bank', 's-iban', 's-bic', 's-grundlage', 's-verzug', 's-recht', 's-dse2', 's-kontakt', 's-linien', 'format', 'kraft', 'laenge']) {
   const k = { format: 'format-v2', kraft: 'kraft-v3' }[id] || id;
   $(id).value = lies(dauer, k, $(id).value);
+  if (id === 'laenge' && !$(id).value) { $(id).value = 'lang'; merk(dauer, k, 'lang'); } // „Mittel“ aus Version 10 bis 12
   $(id).addEventListener('input', () => { merk(dauer, k, $(id).value); betriebZeigen(); if (id === 's-linien') linienZeigen(); if (id === 's-betrag' && !D.druck) { D.betrag = $(id).value; sichern(); felderZeigen(); } });
 }
 for (const [id, s] of [['s-frist', 14], ['s-nachweis', 7]]) $(id).addEventListener('change', () => { if (Number(e(id.slice(2))) !== tage(id.slice(2), s)) { $(id).value = s; merk(dauer, id, String(s)); status(`Erlaubt sind 1 bis 90 Tage. Zurückgesetzt auf ${s}.`); } });

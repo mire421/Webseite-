@@ -12,7 +12,7 @@
 <link rel="apple-touch-icon" href="icon-180.png">
 <link rel="icon" href="icon-180.png">
 <link rel="manifest" href="manifest.webmanifest">
-<link rel="stylesheet" href="style.css?v=12">
+<link rel="stylesheet" href="style.css?v=13">
 </head>
 <body>
 <main>
@@ -95,9 +95,11 @@
     <div id="fertig" hidden>
       <p id="fertig-text"></p>
       <button type="button" class="zweit" id="firma">Ausfertigung für das Unternehmen</button>
+      <button type="button" class="zweit" id="ohne">Ohne Beleg für den Fahrgast weiter</button>
       <button type="button" class="zweit" id="nochmal">Noch einmal drucken</button>
       <button type="button" class="zweit rot" id="korrigieren">Stornieren und korrigieren</button>
     </div>
+    <p id="reihenfolge" class="hinweis" hidden>Zuerst kommt die kurze Ausfertigung für das Unternehmen, direkt danach dieser lange Beleg für den Fahrgast.</p>
     <div class="papier"><img id="bild" alt="Vorschau des Belegs"></div>
   </div>
 </section>
@@ -128,7 +130,7 @@
   <details open><summary>Prüfer und Drucker</summary>
     <label>Prüfer-Nr.<input id="s-pruefer" autocomplete="off"></label>
     <label>Schrift<select id="kraft"><option value="fein">Fein</option><option value="normal" selected>Normal</option><option value="kraeftig">Kräftig</option></select></label>
-    <label>Beleglänge<select id="laenge"><option value="kompakt" selected>Kompakt, rund 19 cm (bewährt)</option><option value="mittel">Mittel, bis 22 cm</option><option value="lang">Lang, bis 29 cm (verrutscht oft beim ersten Druck)</option></select></label>
+    <label>Beleglänge<select id="laenge"><option value="kompakt" selected>Kompakt, rund 19 cm (bewährt)</option><option value="lang">Lang, rund 29 cm (erst Unternehmen, dann Fahrgast)</option></select></label>
     <label>Übergabe an mPrint<select id="format"><option value="png">Als Bild</option><option value="pdf">Als PDF</option><option value="pdf-seiten">Als PDF mit kurzen Seiten (Versuch)</option></select></label>
     <button type="button" class="zweit" id="testdruck">Testbeleg drucken</button>
     <button type="button" class="zweit" id="laengentest">Längentest drucken (35 cm)</button>
@@ -186,10 +188,10 @@ Stadtbahn: U1, U2, U3, U4, U5, U6, U7, U8, U9, U10</textarea></label>
   <h2 id="fr-titel"></h2><p id="fr-text"></p>
   <div><button type="button" class="zweit" id="fr-nein">Abbrechen</button><button type="button" class="haupt" id="fr-ja"></button></div>
 </dialog>
-<script src="qrcode.js?v=12"></script>
-<script src="druck.js?v=12"></script>
-<script src="plz.js?v=12"></script>
-<script src="scan.js?v=12"></script>
-<script src="app.js?v=12"></script>
+<script src="qrcode.js?v=13"></script>
+<script src="druck.js?v=13"></script>
+<script src="plz.js?v=13"></script>
+<script src="scan.js?v=13"></script>
+<script src="app.js?v=13"></script>
 </body>
 </html>

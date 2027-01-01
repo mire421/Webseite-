@@ -1,5 +1,5 @@
 {
-const VERSION = 15;
+const VERSION = 16;
 const alle = s => [...document.querySelectorAll(s)];
 const esc = s => String(s).replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
 const lies = (sp, k, d) => { try { return JSON.parse(sp.getItem(k)) ?? d; } catch { return d; } };
@@ -40,7 +40,7 @@ const NOTIZ = ['Ausweis verweigert', 'Polizei hinzugezogen', 'Fahrgast einsichti
 const FAHRT = ['linie', 'richtung', 'fahrzeug', 'halt'];
 const e = id => $('s-' + id).value.trim();
 const tage = (id, sonst) => { const n = Number(e(id)); return Number.isInteger(n) && n >= 1 && n <= 90 ? n : sonst; };
-const leer = () => ({ linie: '', richtung: '', fahrzeug: '', halt: '', einstieg: '', grund: '', ticket: '', eingezogen: 'Nein', bemerkung: '', ausweis: 'Personalausweis', nachname: '', vorname: '', geburt: '', strasse: '', plz: '', ort: '', betrag: e('betrag'), zahlung: WAHL.zahlung[0], gezahlt: '', teilart: 'Bar', ortAuto: false, firma: false, druck: null });
+const leer = () => ({ linie: '', richtung: '', fahrzeug: '', halt: '', einstieg: '', grund: '', ticket: '', eingezogen: 'Nein', bemerkung: '', ausweis: 'Personalausweis', nachname: '', vorname: '', geburt: '', strasse: '', plz: '', ort: '', betrag: e('betrag'), zahlung: WAHL.zahlung[0], gezahlt: '', teilart: 'Bar', ortAuto: false, plzAuto: false, firma: false, druck: null });
 let D, schritt = 0, seite = 'erfassen', logo = null;
 if (lies(dauer, 'stand', 0) < 6) { // einmalig: Testlogo und Testbelege der Vorversionen entfernen
   for (const k of ['logo', 'schicht']) dauer.removeItem(k);
@@ -87,11 +87,11 @@ function kopf(r) {
 const TEST = r => r.text('TEST – NICHT GÜLTIG', { bold: true, align: 'center' });
 
 // Der Druckspeicher des SPP-R310 fasst rund 910 Zeilen. Er lief je nach Tempo frühestens nach etwa 1540 gesendeten Zeilen über.
-// Kompakt bleibt darunter. Lang geht als PDF mit kurzen Seiten und Pausen (siehe pdfBytes): mit höchstens 420 Zeilen je Seite (7 Teile) kam der Beleg sauber heraus.
-// Mit höchstens 700 Zeilen (4 Teile) lädt mPrint schneller, das ist noch nicht erprobt.
+// Kompakt bleibt darunter. Lang geht als PDF mit kurzen Seiten und Pausen (siehe pdfBytes): mit höchstens 420 Zeilen je Seite (7 Teile) kam der Beleg sauber heraus,
+// mit höchstens 700 Zeilen (4 Teile) ist er verrutscht.
 const LANG = 2350;
-const langGewaehlt = () => $('laenge').value !== 'kompakt';
-const seitenLaenge = () => $('laenge').value === 'lang4' ? 700 : 420;
+const SEITE = 420;
+const langGewaehlt = () => $('laenge').value === 'lang';
 function pruefbeleg(d, o = {}) {
   const lang = langGewaehlt() && !o.firma, bau = (lang ? belegLang : belegKurz)(d, o);
   bau.zeilen = lang ? LANG : MAX_ZEILEN; bau.knapp = !lang;
@@ -287,7 +287,7 @@ async function drucken(bau, name, mehrteilig = false) {
   let dateien;
   try {
     const bild = druckbild(bau), lang = bau.zeilen === LANG, pdf = lang || $('format').value === 'pdf', t = mehrteilig ? teilen(bild) : [bild];
-    dateien = t.map((c, i) => new File([pdf ? pdfBytes(lang ? teilen(c, seitenLaenge(), seitenLaenge()) : [c], lang ? pause.zahl : 0) : pngBytes(c)], `${name}${t.length > 1 ? `-teil${i + 1}` : ''}.${pdf ? 'pdf' : 'png'}`, { type: pdf ? 'application/pdf' : 'image/png' }));
+    dateien = t.map((c, i) => new File([pdf ? pdfBytes(lang ? teilen(c, SEITE, SEITE) : [c], lang ? pause.zahl : 0) : pngBytes(c)], `${name}${t.length > 1 ? `-teil${i + 1}` : ''}.${pdf ? 'pdf' : 'png'}`, { type: pdf ? 'application/pdf' : 'image/png' }));
   } catch { status('Der Beleg lässt sich nicht erzeugen.'); return false; }
   const n = dateien.length;
   for (let i = 0; i < n;) {
@@ -359,8 +359,21 @@ function linienZeigen() {
     .map(m => `<p class="name">${esc(m[1].trim())}</p><div class="chips" data-f="linie">${m[2].split(',').map(l => l.trim()).filter(Boolean).map(l => knopf(l)).join('')}</div>`).join('');
 }
 function orteZeigen() {
-  const o = PLZ[D.plz] || [];
-  $('orte').innerHTML = o.length > 1 ? o.map(w => knopf(w)).join('') : '';
+  const o = PLZ[D.plz] || [], v = o.length > 1 ? o : D.ortAuto || (D.plz && !D.plzAuto) ? [] : ortVorschlaege(D.ort);
+  $('orte').innerHTML = v.map(w => knopf(w)).join('');
+  // Mehrere Postleitzahlen (Stuttgart, Esslingen …) oder eine, die nicht zum Ort passt: zur Auswahl anbieten
+  const p = ORTE[ortFinden(D.ort)] || [], passt = p.includes(D.plz), eng = p.filter(z => z.startsWith(D.plz));
+  const voll = D.plz.length === 5, fremd = voll && !PLZ[D.plz]; // außerhalb der Region gibt es gleichnamige Orte
+  const zeige = passt ? p.length > 1 && p.length < 7 ? p : [] : fremd ? [] : eng.length ? eng : p;
+  $('plzs').innerHTML = zeige.map(w => knopf(w)).join('');
+  $('plz-text').textContent = !zeige.length || passt ? '' : voll ? `${D.plz} gehört nicht zu diesem Ort. Vorschlag:` : p.length > 1 ? 'Dieser Ort hat mehrere Postleitzahlen. Bitte wählen:' : 'Vorschlag:';
+}
+function ortGeaendert() {
+  if (!D.plz || D.plzAuto) {
+    const p = ORTE[ortFinden(D.ort)] || [];
+    D.plz = $('d-plz').value = p.length === 1 ? p[0] : ''; D.plzAuto = !!D.plz;
+  }
+  orteZeigen();
 }
 function plzGeaendert() {
   const o = PLZ[D.plz] || [];
@@ -414,7 +427,8 @@ document.addEventListener('click', ev => {
   const b = ev.target.closest('[data-w]'); if (!b || D.druck) return;
   const k = b.parentNode.dataset.c || b.parentNode.dataset.zuletzt || b.parentNode.dataset.f;
   D[k] = b.dataset.w; const feld = $('d-' + k); if (feld) feld.value = D[k];
-  if (k === 'ort') D.ortAuto = false;
+  if (k === 'ort') { D.ortAuto = false; if (!PLZ[D.plz]?.includes(D.ort)) ortGeaendert(); }
+  if (k === 'plz') { D.plzAuto = false; orteZeigen(); }
   if (k === 'linie') zuletztZeigen();
   if (k === 'nachname' || k === 'vorname') umlauteZeigen(true);
   status(''); sichern(); auswahlZeigen();
@@ -438,7 +452,7 @@ $('scan').onchange = async ev => {
     if (D !== ziel || D.druck) return; // inzwischen anderer Fahrgast
     if (!r) return sag('Nicht erkannt. Bitte die Rückseite gerade, nah und ohne Spiegelung fotografieren.');
     for (const k of ['nachname', 'vorname', 'geburt', 'strasse', 'plz', 'ort']) if (r[k]) D[k] = $('d-' + k).value = r[k];
-    if (r.plz) D.ortAuto = false;
+    if (r.plz) D.ortAuto = D.plzAuto = false;
     D.ausweis = r.art;
     const leer = [['nachname', 'Name'], ['geburt', 'Geburtsdatum'], ['strasse', 'Straße'], ['plz', 'PLZ']].filter(([k]) => !r[k]).map(f => f[1]);
     orteZeigen(); umlauteZeigen(true); sichern(); auswahlZeigen();
@@ -453,8 +467,8 @@ alle('[data-d]').forEach(i => i.addEventListener('input', ev => {
   }
   const k = i.dataset.d;
   D[k] = i.value; status('');
-  if (k === 'ort') D.ortAuto = false;
-  if (k === 'plz') plzGeaendert();
+  if (k === 'ort') { D.ortAuto = false; ortGeaendert(); }
+  if (k === 'plz') { D.plzAuto = false; plzGeaendert(); }
   if (k === 'linie') zuletztZeigen();
   if (k === 'nachname' || k === 'vorname') $('u-' + k).innerHTML = '';
   sichern(); auswahlZeigen();
@@ -539,6 +553,7 @@ $('beenden').onclick = async () => {
 };
 
 /* ---------- Einstellungen ---------- */
+if (lies(dauer, 'laenge', '') === 'lang4') merk(dauer, 'laenge', 'lang'); // Versuch mit 4 Teilen aus Version 15
 for (const id of ['s-pruefer', 's-name', 's-adr', 's-betrag', 's-frist', 's-nachweis', 's-empf', 's-bank', 's-iban', 's-bic', 's-grundlage', 's-verzug', 's-recht', 's-dse2', 's-kontakt', 's-linien', 'format', 'kraft', 'laenge']) {
   const k = { format: 'format-v2', kraft: 'kraft-v3' }[id] || id;
   $(id).value = lies(dauer, k, $(id).value);

@@ -117,3 +117,21 @@ for (const [ort, liste] of Object.entries({
   'Wäschenbeuren': '73116',
   'Zell unter Aichelberg': '73119',
 })) for (const z of liste.split(' ')) (PLZ[z] ||= []).push(ort);
+
+// Umgekehrt: Postleitzahlen zu einem Ort. Groß-/Kleinschreibung und Umlaute sind egal, „Esslingen“ genügt für „Esslingen am Neckar“.
+const ORTE = {};
+for (const [plz, orte] of Object.entries(PLZ)) for (const ort of orte) (ORTE[ort] ||= []).push(plz);
+const ortNorm = s => s.toLowerCase().replace(/ä/g, 'ae').replace(/ö/g, 'oe').replace(/ü/g, 'ue').replace(/ß/g, 'ss').replace(/[^a-z]+/g, ' ').trim();
+const ortKurz = s => ortNorm(s).replace(/ (am|an|auf|im|unter|fils)( .*)?$/, '');
+// Diese Kurznamen gibt es in der Nähe mehrfach, dort wird nur vorgeschlagen und nichts eingetragen
+const MEHRDEUTIG = ['weissach', 'kirchberg', 'muehlhausen', 'dettingen', 'bissingen'];
+function ortFinden(eingabe) {
+  const n = ortNorm(eingabe), namen = Object.keys(ORTE);
+  if (/^stuttgart /.test(n)) return 'Stuttgart'; // auch „Stuttgart-Vaihingen“
+  return namen.find(o => ortNorm(o) === n) || (MEHRDEUTIG.includes(n) ? '' : namen.find(o => ortKurz(o) === n) || '');
+}
+function ortVorschlaege(eingabe) {
+  const n = ortNorm(eingabe);
+  if (n.length < 2) return [];
+  return Object.keys(ORTE).filter(o => ortNorm(o).startsWith(n) && ortNorm(o) !== n).slice(0, 5);
+}

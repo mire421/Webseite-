@@ -1,5 +1,5 @@
 {
-const VERSION = 14;
+const VERSION = 15;
 const alle = s => [...document.querySelectorAll(s)];
 const esc = s => String(s).replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
 const lies = (sp, k, d) => { try { return JSON.parse(sp.getItem(k)) ?? d; } catch { return d; } };
@@ -87,9 +87,11 @@ function kopf(r) {
 const TEST = r => r.text('TEST – NICHT GÜLTIG', { bold: true, align: 'center' });
 
 // Der Druckspeicher des SPP-R310 fasst rund 910 Zeilen. Er lief je nach Tempo frühestens nach etwa 1540 gesendeten Zeilen über.
-// Kompakt bleibt darunter. Lang geht nur, wenn mPrint zwischen den PDF-Seiten Zeit verliert (siehe pdfBytes), auf dem Drucker noch nicht erprobt.
+// Kompakt bleibt darunter. Lang geht als PDF mit kurzen Seiten und Pausen (siehe pdfBytes): mit höchstens 420 Zeilen je Seite (7 Teile) kam der Beleg sauber heraus.
+// Mit höchstens 700 Zeilen (4 Teile) lädt mPrint schneller, das ist noch nicht erprobt.
 const LANG = 2350;
-const langGewaehlt = () => $('laenge').value === 'lang';
+const langGewaehlt = () => $('laenge').value !== 'kompakt';
+const seitenLaenge = () => $('laenge').value === 'lang4' ? 700 : 420;
 function pruefbeleg(d, o = {}) {
   const lang = langGewaehlt() && !o.firma, bau = (lang ? belegLang : belegKurz)(d, o);
   bau.zeilen = lang ? LANG : MAX_ZEILEN; bau.knapp = !lang;
@@ -285,7 +287,7 @@ async function drucken(bau, name, mehrteilig = false) {
   let dateien;
   try {
     const bild = druckbild(bau), lang = bau.zeilen === LANG, pdf = lang || $('format').value === 'pdf', t = mehrteilig ? teilen(bild) : [bild];
-    dateien = t.map((c, i) => new File([pdf ? pdfBytes(lang ? teilen(c, 420, 420) : [c], lang ? pause.zahl : 0) : pngBytes(c)], `${name}${t.length > 1 ? `-teil${i + 1}` : ''}.${pdf ? 'pdf' : 'png'}`, { type: pdf ? 'application/pdf' : 'image/png' }));
+    dateien = t.map((c, i) => new File([pdf ? pdfBytes(lang ? teilen(c, seitenLaenge(), seitenLaenge()) : [c], lang ? pause.zahl : 0) : pngBytes(c)], `${name}${t.length > 1 ? `-teil${i + 1}` : ''}.${pdf ? 'pdf' : 'png'}`, { type: pdf ? 'application/pdf' : 'image/png' }));
   } catch { status('Der Beleg lässt sich nicht erzeugen.'); return false; }
   const n = dateien.length;
   for (let i = 0; i < n;) {

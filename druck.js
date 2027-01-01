@@ -3,16 +3,16 @@ const W = 576; // druckbare Breite in Punkten: 72 mm bei 203 dpi
 const $ = id => document.getElementById(id);
 
 // Fehldrucke auf dem SPP-R310 waren immer um rund 900 Zeilen versetzt, das sind 64 KB (72 Byte je Zeile).
-// Vermutlich läuft sein Empfangsspeicher über, weil das iPhone schneller sendet, als er druckt.
-// Kurze Belege ohne große schwarze Flächen halten den Rückstand klein: Der früheste Fehldruck
-// begann nach etwa 1850 gesendeten Zeilen. Nur lange Schichtberichte werden geteilt.
-const MAX_ZEILEN = 1500;
+// Sein Druckspeicher läuft über, wenn das iPhone schneller sendet, als er druckt. Frühester Überlauf: nach etwa 1540 Zeilen.
+// Nur lange Schichtberichte werden auf mehrere Druckvorgänge geteilt.
+const MAX_ZEILEN = 1460;
 
 /* ---------- Druckbild ---------- */
 function render(build, max = MAX_ZEILEN) {
   const c = document.createElement('canvas');
   const x = c.getContext('2d', { willReadFrequently: true });
   // Erst messen, dann zeichnen: so passt die Papierlänge genau.
+  let mitLogo = true;
   let k = 1; // Satzdichte: 1 = normal, kleiner = enger
   const eng = n => Math.round(n * k), gr = n => n > 26 ? n : eng(n); // Überschriften und Beträge bleiben groß
   const pass = draw => {
@@ -80,6 +80,7 @@ function render(build, max = MAX_ZEILEN) {
       unterschrift() { y += eng(110); if (draw) x.fillRect(0, y, W * 0.7, 2); y += 10; },
       rect(rx, ry, w, h) { if (draw) x.fillRect(rx, y + ry, w, h); },
       logo(img) {
+        if (!mitLogo) return;
         const f = Math.min(400 / img.width, 200 / img.height, 1), w = Math.round(img.width * f), h = Math.round(img.height * f);
         if (draw) x.drawImage(dither(img, w, h), Math.round((W - w) / 2), y);
         y += h + 14;
@@ -95,10 +96,12 @@ function render(build, max = MAX_ZEILEN) {
       }
     };
     build(r);
-    return y + 130; // Vorschub, damit die Abrisskante nicht im Text liegt
+    return y + 90; // Vorschub: Die Abrisskante liegt rund 65 Zeilen hinter dem Druckkopf
   };
   let h = Math.ceil(pass(false));
   while (build.name !== 'laengentest' && h > max && k > 0.77) { k -= 0.02; h = Math.ceil(pass(false)); }
+  // Ein kompakter Beleg muss unter der Grenze bleiben: erst entfällt das Logo, dann wird die Schrift noch etwas kleiner.
+  if (build.knapp && h > max) { mitLogo = false; h = Math.ceil(pass(false)); while (h > max && k > 0.69) { k -= 0.02; h = Math.ceil(pass(false)); } }
   c.width = W; c.height = h;
   x.fillStyle = '#fff'; x.fillRect(0, 0, W, h);
   pass(true);
@@ -155,25 +158,54 @@ function pngBytes(c) {
 }
 // Kleines PDF mit 1-Bit-Bild. Die Seite ist 576 pt breit: Programme, die PDFs mit 72 dpi
 // umrechnen, erhalten so genau die 576 Punkte des Druckers und verlieren keine Striche.
-// Mehrere Bilder werden Seiten derselben Datei.
-function pdfBytes(...seiten) {
+// Mehrere Bilder werden Seiten derselben Datei. Ab der zweiten Seite liegt unter dem Bild eine winzige weiße Fläche,
+// die `bremse`-mal gezeichnet wird. Sie ist nie zu sehen, kostet das iPhone aber Rechenzeit: So entsteht zwischen den
+// Seiten eine Pause, in der der Drucker aufholen kann.
+function pdfBytes(seiten, bremse = 0, erste = 0) {
   const enc = new TextEncoder(), parts = [], pos = [];
   let len = 0;
   const put = s => { const b = typeof s === 'string' ? enc.encode(s) : s; parts.push(b); len += b.length; };
   const obj = (n, s) => { pos[n] = len; put(`${n} 0 obj\n${s}`); };
   put('%PDF-1.4\n');
   obj(1, '<</Type/Catalog/Pages 2 0 R>>\nendobj\n');
-  obj(2, `<</Type/Pages/Kids[${seiten.map((_, i) => `${3 + i * 3} 0 R`).join(' ')}]/Count ${seiten.length}>>\nendobj\n`);
+  obj(2, `<</Type/Pages/Kids[${seiten.map((_, i) => `${4 + i * 3} 0 R`).join(' ')}]/Count ${seiten.length}>>\nendobj\n`);
+  let f = '1 g 10 10 m';
+  for (let i = 1; i < 1000; i++) f += ` ${(10 + i * 7 % 13 / 10).toFixed(1)} ${(10 + i * 11 % 17 / 10).toFixed(1)} l`;
+  f += ' f*';
+  obj(3, `<</Type/XObject/Subtype/Form/BBox[0 0 20 20]/Length ${f.length}>>\nstream\n${f}\nendstream\nendobj\n`);
   seiten.forEach((c, i) => {
-    const o = 3 + i * 3, h = c.height, a = c.getContext('2d').getImageData(0, 0, W, h).data, bits = new Uint8Array(W / 8 * h);
+    const o = 4 + i * 3, h = c.height, a = c.getContext('2d').getImageData(0, 0, W, h).data, bits = new Uint8Array(W / 8 * h);
     for (let n = 0; n < W * h; n++) if (a[n * 4] > 127) bits[n >> 3] |= 128 >> (n & 7);
-    obj(o, `<</Type/Page/Parent 2 0 R/MediaBox[0 0 ${W} ${h}]/Resources<</XObject<</I ${o + 1} 0 R>>>>/Contents ${o + 2} 0 R>>\nendobj\n`);
+    obj(o, `<</Type/Page/Parent 2 0 R/MediaBox[0 0 ${W} ${h}]/Resources<</XObject<</I ${o + 1} 0 R/P 3 0 R>>>>/Contents ${o + 2} 0 R>>\nendobj\n`);
     obj(o + 1, `<</Type/XObject/Subtype/Image/Width ${W}/Height ${h}/ColorSpace/DeviceGray/BitsPerComponent 1/Length ${bits.length}>>\nstream\n`);
     put(bits); put('\nendstream\nendobj\n');
-    const s = `q ${W} 0 0 ${h} 0 0 cm /I Do Q`;
+    const s = `${'/P Do\n'.repeat(i ? bremse : erste)}q ${W} 0 0 ${h} 0 0 cm /I Do Q`;
     obj(o + 2, `<</Length ${s.length}>>\nstream\n${s}\nendstream\nendobj\n`);
   });
   const xref = len;
   put(`xref\n0 ${pos.length}\n0000000000 65535 f \n${pos.slice(1).map(o => String(o).padStart(10, '0') + ' 00000 n \n').join('')}trailer\n<</Size ${pos.length}/Root 1 0 R>>\nstartxref\n${xref}\n%%EOF\n`);
   return new Blob(parts, { type: 'application/pdf' });
+}
+
+// Wie oft muss die Fläche gezeichnet werden, damit dieses Gerät je Seite rund 0,7 Sekunden braucht?
+// Safari zeigt PDFs auch als Bild an, damit lässt sich das messen. Sonst gilt ein Schätzwert.
+const pause = { zahl: 6000, gemessen: false };
+async function pauseMessen(ziel = 700) {
+  const leer = document.createElement('canvas'); leer.width = W; leer.height = 40;
+  const x = leer.getContext('2d', { willReadFrequently: true }); x.fillStyle = '#fff'; x.fillRect(0, 0, W, 40);
+  const zeit = async n => {
+    const url = URL.createObjectURL(pdfBytes([leer], 0, n)), i = new Image();
+    try {
+      await new Promise((ok, nein) => { i.onload = ok; i.onerror = nein; i.src = url; });
+      const c = document.createElement('canvas'); c.width = W; c.height = 40;
+      const y = c.getContext('2d', { willReadFrequently: true }), t = performance.now();
+      y.drawImage(i, 0, 0, W, 40); y.getImageData(0, 0, 1, 1);
+      return performance.now() - t;
+    } finally { URL.revokeObjectURL(url); }
+  };
+  try {
+    await zeit(1); // Aufwärmen
+    const je = (await zeit(400) - await zeit(1)) / 399;
+    if (je > 0.005) { pause.zahl = Math.round(Math.min(15000, Math.max(1000, ziel / je))); pause.gemessen = true; }
+  } catch { /* dieser Browser zeigt PDFs nicht als Bild */ }
 }

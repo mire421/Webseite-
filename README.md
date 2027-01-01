@@ -10,8 +10,8 @@ Solange Angaben fehlen oder Musterdaten enthalten, druckt die App nur Belege mit
 
 Es gibt keinen Server. Personendaten liegen nur in der Sitzung (`sessionStorage`) und werden mit „Nächster Fahrgast“ gelöscht. Für den Nachdruck bleiben sie im Arbeitsspeicher, bis die Schicht endet oder die App geschlossen wird. Dauerhaft gespeichert werden Einstellungen, zuletzt benutzte Linien und Haltestellen und die Belegliste ohne Personendaten.
 
-- Beleglänge „Kompakt“ (höchstens 1500 Druckzeilen, rund 19 cm, ein Druckvorgang, ohne QR-Code) ist auf dem SPP-R310 erprobt (Stand 83d75c5). Längere Belege verrutschen als erster Druck nach einer Pause, direkt nach einem anderen Druck kommen sie sauber.
-- Beleglänge „Lang“ (rund 29 cm) druckt deshalb zuerst die kurze Ausfertigung für das Unternehmen (ohne Logo) und danach den langen Beleg für den Fahrgast. Liegt der letzte Druck mehr als 3 Minuten zurück, kommt der Beleg kompakt.
+- Beleglänge „Kompakt“ (höchstens 1460 Druckzeilen, rund 18 cm, ein Druckvorgang, ohne QR-Code) ist auf dem SPP-R310 erprobt (Stand 83d75c5). Der Druckspeicher lief frühestens nach etwa 1540 Zeilen über, ein kurzer Druck vorweg hilft nicht.
+- Beleglänge „Lang“ (rund 29 cm) ist ein Versuch: eine PDF-Datei mit kurzen Seiten, deren Zeichnen das iPhone absichtlich Zeit kostet, damit der Drucker aufholt. Der Längentest in den Einstellungen nutzt denselben Weg.
 - `druck.js`: Druckbild (576 Punkte = 72 mm bei 203 dpi), PNG und PDF
 - `app.js`: Belege und Oberfläche
 - `sw.js`: Nutzung ohne Internet
